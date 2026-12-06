@@ -1,3 +1,64 @@
-node_modules/
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec.lock.bak
+coverage/
+
+# Generated code (recreate with: flutter pub run build_runner build --delete-conflicting-outputs)
+*.g.dart
+*.freezed.dart
+
+# Android
+android/.gradle/
+android/captures/
+android/gradlew
+android/gradlew.bat
+android/local.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+**/*.keystore
+**/*.jks
+android/key.properties
+GeneratedPluginRegistrant.java
+
+# iOS / macOS (if added later)
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+**/xcuserdata/
+
+# Proxy
+proxy/node_modules/
+proxy/.env
+proxy/*.log
+
+# Secrets
 .env
-*.log
+.env.*
+*.pem
+secrets.json
+
+# IDE
+.idea/
+*.iml
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local data / test exports
+*.db
+*.sqlite
+*.sqlite3
+statements/
+*.pdf
