@@ -63,3 +63,5 @@ Thumbs.db
 statements/
 *.pdf
 *.code-workspace
+
+proxy/nse-cache.json

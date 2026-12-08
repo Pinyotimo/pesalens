@@ -1,8 +1,12 @@
 import 'dart:io';
 import 'package:drift/drift.dart';
+
+import '../core/models/nse_quote.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import '../core/bucket.dart';
+import '../core/categories.dart';
 import '../core/models/mpesa_transaction.dart' as m;
 
 part 'database.g.dart';
@@ -21,7 +25,26 @@ class Transactions extends Table {
       text().withDefault(const Constant('Uncategorized'))();
   BoolColumn get categoryLocked =>
       boolean().withDefault(const Constant(false))();
+
+  /// Where the transaction came from: 'mpesa', or a bank sender id once the
+  /// bank parsers land ('equity', 'kcb', 'coop', 'ncba').
+  TextColumn get source => text().withDefault(const Constant('mpesa'))();
+
+  /// How this counts in reports: Expense, Income, Transfer or Drain.
+  /// Editable by the user; see core/bucket.dart.
+  TextColumn get bucket => text().withDefault(const Constant('Expense'))();
+
+  /// User-written description; null means "use the generated one".
+  TextColumn get note => text().nullable()();
   TextColumn get raw => text()();
+
+  @override
+  Set<Column> get primaryKey => {code};
+}
+
+/// Codes the user deleted, so a later SMS import does not bring them back.
+class DeletedTransactions extends Table {
+  TextColumn get code => text()();
 
   @override
   Set<Column> get primaryKey => {code};
@@ -41,20 +64,125 @@ class UnparsedMessages extends Table {
   DateTimeColumn get receivedAt => dateTime().nullable()();
 }
 
-@DriftDatabase(tables: [Transactions, CategoryRules, UnparsedMessages])
-class AppDb extends _$AppDb {
-  AppDb() : super(_open());
+class CustomCategories extends Table {
+  TextColumn get name => text()();
 
   @override
-  int get schemaVersion => 1;
+  Set<Column> get primaryKey => {name};
+}
+
+/// Monthly spending limit per category.
+class Budgets extends Table {
+  TextColumn get category => text()();
+  RealColumn get monthlyLimit => real()();
+
+  @override
+  Set<Column> get primaryKey => {category};
+}
+
+/// Things the user owns (or owes, when [isLiability] is true).
+class Assets extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+  TextColumn get kind => text()();
+  RealColumn get value => real()();
+  BoolColumn get isLiability => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get updatedAt => dateTime()();
+}
+
+/// Cached NSE quote for one ticker, refreshed by the proxy during trading hours.
+class NseTickers extends Table {
+  TextColumn get symbol => text()();
+  TextColumn get name => text().nullable()();
+  RealColumn get price => real()();
+  RealColumn get change => real().nullable()();
+  RealColumn get changePercent => real().nullable()();
+  IntColumn get volume => integer().nullable()();
+  RealColumn get dividendYield => real().nullable()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {symbol};
+}
+
+/// A share holding. Market value is read from [NseTickers], so one price feed
+/// updates every holding.
+class StockHoldings extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get symbol => text()();
+  RealColumn get shares => real()();
+  RealColumn get avgBuyPrice => real()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DriftDatabase(tables: [
+  Transactions,
+  CategoryRules,
+  UnparsedMessages,
+  CustomCategories,
+  Budgets,
+  Assets,
+  NseTickers,
+  StockHoldings,
+  DeletedTransactions
+])
+class AppDb extends _$AppDb {
+  AppDb({QueryExecutor? executor}) : super(executor ?? _open());
+
+  @override
+  int get schemaVersion => 5;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) => m.createAll(),
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.createTable(customCategories);
+            await m.createTable(budgets);
+            await m.createTable(assets);
+          }
+          if (from < 3) {
+            await m.addColumn(transactions, transactions.source);
+          }
+          if (from < 4) {
+            await m.createTable(nseTickers);
+            await m.createTable(stockHoldings);
+          }
+          if (from < 5) {
+            await m.addColumn(transactions, transactions.bucket);
+            await m.addColumn(transactions, transactions.note);
+            await m.createTable(deletedTransactions);
+            // Same mapping as defaultBucketForType().
+            await customStatement(
+              "UPDATE transactions SET bucket = CASE type "
+              "WHEN 'received' THEN 'Income' "
+              "WHEN 'fuliza' THEN 'Drain' "
+              "WHEN 'transfer' THEN 'Transfer' "
+              "WHEN 'deposit' THEN 'Transfer' "
+              "ELSE 'Expense' END",
+            );
+          }
+        },
+      );
 
   /// Returns false if the transaction code already exists (dedupe).
   Future<bool> addTransaction(
-      m.MpesaTransaction tx, String category, DateTime fallback) async {
+    m.MpesaTransaction tx,
+    String category,
+    DateTime fallback, {
+    String source = 'mpesa',
+  }) async {
     final exists = await (select(transactions)
           ..where((t) => t.code.equals(tx.code)))
         .getSingleOrNull();
     if (exists != null) return false;
+    final deleted = await (select(deletedTransactions)
+          ..where((d) => d.code.equals(tx.code)))
+        .getSingleOrNull();
+    if (deleted != null) return false;
     await into(transactions).insert(TransactionsCompanion.insert(
       code: tx.code,
       type: tx.type.name,
@@ -65,6 +193,8 @@ class AppDb extends _$AppDb {
       account: Value(tx.account),
       timestamp: tx.timestamp ?? fallback,
       category: Value(category),
+      source: Value(source),
+      bucket: Value(defaultBucketForType(tx.type.name)),
       raw: tx.raw,
     ));
     return true;
@@ -77,15 +207,13 @@ class AppDb extends _$AppDb {
       );
 
   Future<Map<String, String>> learnedRules() async => {
-        for (final r in await select(categoryRules).get())
-          r.pattern: r.category
+        for (final r in await select(categoryRules).get()) r.pattern: r.category
       };
 
   /// User correction: locks this row and learns the counterparty -> category rule.
   Future<void> setCategory(String code, String category,
       {bool learn = true}) async {
-    final row = await (select(transactions)
-          ..where((t) => t.code.equals(code)))
+    final row = await (select(transactions)..where((t) => t.code.equals(code)))
         .getSingle();
     await (update(transactions)..where((t) => t.code.equals(code))).write(
         TransactionsCompanion(
@@ -109,9 +237,75 @@ class AppDb extends _$AppDb {
             ..orderBy([(t) => OrderingTerm.desc(t.timestamp)]))
           .get();
 
-  Future<List<TxRow>> all() => (select(transactions)
-        ..orderBy([(t) => OrderingTerm.desc(t.timestamp)]))
-      .get();
+  Future<List<TxRow>> all() =>
+      (select(transactions)..orderBy([(t) => OrderingTerm.desc(t.timestamp)]))
+          .get();
+
+  /// One-off repair for rows written before the `source` column existed.
+  Future<void> backfillSource() => customStatement(
+        "UPDATE transactions SET source = 'mpesa' WHERE source IS NULL",
+      );
+
+  Future<List<NseTicker>> tickers() =>
+      (select(nseTickers)..orderBy([(t) => OrderingTerm.asc(t.symbol)])).get();
+
+  Future<List<StockHolding>> holdings() =>
+      (select(stockHoldings)..orderBy([(h) => OrderingTerm.asc(h.symbol)]))
+          .get();
+
+  /// Replaces the cached quote book with the latest feed from the proxy.
+  Future<void> replaceTickers(List<NseQuote> quotes) async {
+    await transaction(() async {
+      await delete(nseTickers).go();
+      for (final q in quotes) {
+        await into(nseTickers).insert(NseTickersCompanion.insert(
+          symbol: q.symbol,
+          name: Value(q.name),
+          price: q.price,
+          change: Value(q.change),
+          changePercent: Value(q.changePercent),
+          volume: Value(q.volume),
+          dividendYield: Value(q.dividendYield),
+          updatedAt: q.updatedAt,
+        ));
+      }
+    });
+  }
+
+  Future<int> addHolding(
+    String symbol,
+    double shares,
+    double avgBuyPrice, {
+    DateTime? createdAt,
+  }) =>
+      into(stockHoldings).insert(StockHoldingsCompanion.insert(
+        symbol: symbol,
+        shares: shares,
+        avgBuyPrice: avgBuyPrice,
+        createdAt: createdAt ?? DateTime.now(),
+      ));
+
+  /// Inserts when [id] is null, otherwise updates that holding.
+  Future<int> saveHolding(
+    int? id,
+    String symbol,
+    double shares,
+    double avgBuyPrice,
+  ) async {
+    if (id == null) {
+      return addHolding(symbol, shares, avgBuyPrice);
+    }
+    return (update(stockHoldings)..where((t) => t.id.equals(id))).write(
+      StockHoldingsCompanion(
+        symbol: Value(symbol),
+        shares: Value(shares),
+        avgBuyPrice: Value(avgBuyPrice),
+      ),
+    );
+  }
+
+  Future<int> deleteHolding(int id) =>
+      (delete(stockHoldings)..where((t) => t.id.equals(id))).go();
 
   Future<List<String>> uncategorizedCounterparties() async {
     final rows = await (select(transactions)
@@ -124,13 +318,283 @@ class AppDb extends _$AppDb {
   }
 
   /// AI/bulk assignment: does NOT lock rows or create a learned rule.
-  Future<void> applyAiCategory(String who, String category) =>
+  Future<void> applyAiCategory(
+          String who, String category) =>
       (update(transactions)
             ..where((t) =>
                 t.counterparty.equals(who) &
                 t.categoryLocked.equals(false) &
                 t.category.equals('Uncategorized')))
           .write(TransactionsCompanion(category: Value(category)));
+}
+
+extension CategoryDb on AppDb {
+  /// Built-in categories followed by user-created ones (alphabetical).
+  Future<List<String>> allCategories() async {
+    final custom = (await select(customCategories).get())
+        .map((c) => c.name)
+        .toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return [...kCategories, ...custom];
+  }
+
+  Future<Set<String>> customCategoryNames() async =>
+      (await select(customCategories).get()).map((c) => c.name).toSet();
+
+  /// Returns the stored name, or null when empty / already exists.
+  Future<String?> addCategory(String raw) async {
+    final name = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (name.isEmpty || name.length > 40) return null;
+    final existing = await allCategories();
+    if (existing.any((c) => c.toLowerCase() == name.toLowerCase()) ||
+        name.toLowerCase() == 'uncategorized') {
+      return null;
+    }
+    await into(customCategories)
+        .insert(CustomCategoriesCompanion.insert(name: name));
+    return name;
+  }
+
+  /// Renames a custom category everywhere it is used. False if not allowed.
+  Future<bool> renameCategory(String old, String raw) async {
+    final name = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (name.isEmpty || name.length > 40 || name == old) return false;
+    if (!(await customCategoryNames()).contains(old)) return false;
+    final existing = await allCategories();
+    if (existing.any((c) => c.toLowerCase() == name.toLowerCase())) {
+      return false;
+    }
+    await transaction(() async {
+      await (delete(customCategories)..where((c) => c.name.equals(old))).go();
+      await into(customCategories)
+          .insert(CustomCategoriesCompanion.insert(name: name));
+      await (update(transactions)..where((t) => t.category.equals(old)))
+          .write(TransactionsCompanion(category: Value(name)));
+      await (update(categoryRules)..where((r) => r.category.equals(old)))
+          .write(CategoryRulesCompanion(category: Value(name)));
+      final b = await (select(budgets)..where((x) => x.category.equals(old)))
+          .getSingleOrNull();
+      if (b != null) {
+        await (delete(budgets)..where((x) => x.category.equals(old))).go();
+        await into(budgets).insert(BudgetsCompanion.insert(
+            category: name, monthlyLimit: b.monthlyLimit));
+      }
+    });
+    return true;
+  }
+
+  /// Deletes a custom category; its transactions move to "Other".
+  Future<void> deleteCategory(String name) async {
+    if (!(await customCategoryNames()).contains(name)) return;
+    await transaction(() async {
+      await (update(transactions)..where((t) => t.category.equals(name)))
+          .write(const TransactionsCompanion(category: Value('Other')));
+      await (delete(categoryRules)..where((r) => r.category.equals(name))).go();
+      await (delete(budgets)..where((b) => b.category.equals(name))).go();
+      await (delete(customCategories)..where((c) => c.name.equals(name))).go();
+    });
+  }
+
+  Future<Map<String, double>> budgetMap() async =>
+      {for (final b in await select(budgets).get()) b.category: b.monthlyLimit};
+
+  Future<void> setBudget(String category, double limit) =>
+      into(budgets).insertOnConflictUpdate(
+          BudgetsCompanion.insert(category: category, monthlyLimit: limit));
+
+  Future<void> deleteBudget(String category) =>
+      (delete(budgets)..where((b) => b.category.equals(category))).go();
+
+  Future<List<Asset>> assetList() =>
+      (select(assets)..orderBy([(a) => OrderingTerm.desc(a.value)])).get();
+
+  Future<void> saveAsset(
+      {int? id,
+      required String name,
+      required String kind,
+      required double value,
+      required bool isLiability}) async {
+    final row = AssetsCompanion(
+      name: Value(name),
+      kind: Value(kind),
+      value: Value(value),
+      isLiability: Value(isLiability),
+      updatedAt: Value(DateTime.now()),
+    );
+    if (id == null) {
+      await into(assets).insert(row);
+    } else {
+      await (update(assets)..where((a) => a.id.equals(id))).write(row);
+    }
+  }
+
+  Future<void> deleteAsset(int id) =>
+      (delete(assets)..where((a) => a.id.equals(id))).go();
+
+  /// Most recent M-Pesa balance reported in an SMS, with its time.
+  Future<({double balance, DateTime at})?> latestBalance() async {
+    final r = await (select(transactions)
+          ..where((t) => t.balance.isNotNull())
+          ..orderBy([(t) => OrderingTerm.desc(t.timestamp)])
+          ..limit(1))
+        .getSingleOrNull();
+    if (r == null) return null;
+    return (balance: r.balance!, at: r.timestamp);
+  }
+
+  Future<List<TxRow>> recent(int n) => (select(transactions)
+        ..orderBy([(t) => OrderingTerm.desc(t.timestamp)])
+        ..limit(n))
+      .get();
+}
+
+/// A saved payee rule plus how many transactions it currently explains.
+class RuleSummary {
+  final String pattern;
+  final String category;
+  final int uses;
+  const RuleSummary(this.pattern, this.category, this.uses);
+}
+
+extension RuleDb on AppDb {
+  /// All saved rules, most-used first.
+  Future<List<RuleSummary>> ruleList() async {
+    final rules = await select(categoryRules).get();
+    final rows = await select(transactions).get();
+    final counts = <String, int>{};
+    for (final r in rows) {
+      final who = r.counterparty?.toLowerCase();
+      if (who != null) counts[who] = (counts[who] ?? 0) + 1;
+    }
+    return rules
+        .map((r) => RuleSummary(r.pattern, r.category, counts[r.pattern] ?? 0))
+        .toList()
+      ..sort((a, b) {
+        final byUse = b.uses.compareTo(a.uses);
+        return byUse != 0 ? byUse : a.pattern.compareTo(b.pattern);
+      });
+  }
+
+  /// Changes a rule and re-categorises uncategorised rows from that payee.
+  /// Locked rows are user decisions and stay untouched.
+  /// Returns how many transactions were re-categorised.
+  Future<int> updateRule(String pattern, String category) async {
+    final key = pattern.trim().toLowerCase();
+    await into(categoryRules).insertOnConflictUpdate(
+        CategoryRulesCompanion.insert(pattern: key, category: category));
+    final moved = await (update(transactions)
+          ..where((t) =>
+              t.counterparty.lower().equals(key) &
+              t.category.equals('Uncategorized') &
+              t.categoryLocked.equals(false)))
+        .write(TransactionsCompanion(category: Value(category)));
+    return moved;
+  }
+
+  /// Removes a rule. Categories already stored on transactions are kept.
+  Future<bool> deleteRule(String pattern) async {
+    final deleted = await (delete(categoryRules)
+          ..where((r) => r.pattern.equals(pattern.trim().toLowerCase())))
+        .go();
+    return deleted > 0;
+  }
+}
+
+/// Single-transaction edits made from the details screen.
+extension TxEditDb on AppDb {
+  Future<TxRow?> transactionByCode(String code) =>
+      (select(transactions)..where((t) => t.code.equals(code)))
+          .getSingleOrNull();
+
+  /// Other transactions from the same payee (normalised), excluding [code].
+  Future<List<TxRow>> similarTransactions(String code) async {
+    final me = await transactionByCode(code);
+    final who = me?.counterparty;
+    if (who == null) return [];
+    final key = normalizePayee(who);
+    if (key.isEmpty) return [];
+    final rows = await (select(transactions)
+          ..where(
+              (t) => t.counterparty.isNotNull() & t.code.equals(code).not()))
+        .get();
+    return rows.where((r) => normalizePayee(r.counterparty!) == key).toList();
+  }
+
+  /// Changes only this transaction, whatever it was before (locked or not).
+  /// Marks it user-edited and leaves any saved payee rule alone.
+  Future<void> setCategoryOnly(String code, String category) =>
+      (update(transactions)..where((t) => t.code.equals(code))).write(
+          TransactionsCompanion(
+              category: Value(category), categoryLocked: const Value(true)));
+
+  /// Changes this transaction and every similar one, and saves the payee rule
+  /// so future imports use [category]. Returns how many rows changed.
+  Future<int> setCategoryForPayee(String code, String category) async {
+    final me = await transactionByCode(code);
+    if (me == null) return 0;
+    final codes = [
+      code,
+      ...(await similarTransactions(code)).map((r) => r.code)
+    ];
+    await transaction(() async {
+      await (update(transactions)..where((t) => t.code.isIn(codes))).write(
+          TransactionsCompanion(
+              category: Value(category), categoryLocked: const Value(true)));
+      final who = me.counterparty?.toLowerCase();
+      if (who != null) {
+        await into(categoryRules).insertOnConflictUpdate(
+            CategoryRulesCompanion.insert(pattern: who, category: category));
+      }
+    });
+    return codes.length;
+  }
+
+  Future<void> setBucket(String code, String bucket) {
+    assert(Bucket.all.contains(bucket));
+    return (update(transactions)..where((t) => t.code.equals(code)))
+        .write(TransactionsCompanion(bucket: Value(bucket)));
+  }
+
+  /// An empty note clears it, restoring the generated description.
+  Future<void> setNote(String code, String? note) {
+    final clean = note?.trim();
+    return (update(transactions)..where((t) => t.code.equals(code))).write(
+        TransactionsCompanion(
+            note: Value(clean == null || clean.isEmpty ? null : clean)));
+  }
+
+  /// Removes the transaction and remembers its code so imports skip it.
+  Future<void> deleteTransaction(String code) => transaction(() async {
+        await (delete(transactions)..where((t) => t.code.equals(code))).go();
+        await into(deletedTransactions).insert(
+            DeletedTransactionsCompanion.insert(code: code),
+            mode: InsertMode.insertOrIgnore);
+      });
+}
+
+extension BulkCategorizeDb on AppDb {
+  /// Re-labels unlocked transactions in [codes]; locked rows are skipped.
+  /// Returns (updated, skippedLocked).
+  Future<(int, int)> setCategoriesBulk(
+      List<String> codes, String category) async {
+    final unique = codes.toSet();
+    if (unique.isEmpty) return (0, 0);
+    final rows =
+        await (select(transactions)..where((t) => t.code.isIn(unique))).get();
+    final updatable = <String>[];
+    var skipped = 0;
+    for (final r in rows) {
+      if (r.categoryLocked) {
+        skipped++;
+      } else {
+        updatable.add(r.code);
+      }
+    }
+    if (updatable.isEmpty) return (0, skipped);
+    await (update(transactions)..where((t) => t.code.isIn(updatable)))
+        .write(TransactionsCompanion(category: Value(category)));
+    return (updatable.length, skipped);
+  }
 }
 
 LazyDatabase _open() => LazyDatabase(() async {

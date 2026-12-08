@@ -1,4 +1,15 @@
-enum TxType { received, sent, paybill, till, withdraw, deposit, airtime, fuliza, unknown }
+enum TxType {
+  received,
+  sent,
+  paybill,
+  till,
+  withdraw,
+  deposit,
+  airtime,
+  fuliza,
+  transfer,
+  unknown
+}
 
 class MpesaTransaction {
   final String code;

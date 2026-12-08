@@ -54,7 +54,8 @@ void main() {
   });
 
   test('dedupe by code', () {
-    const m = 'SJK7XY12AB Confirmed. You have received Ksh100.00 from A B 0712345678 on 20/11/26 at 3:45 PM. New M-PESA balance is Ksh100.00.';
+    const m =
+        'SJK7XY12AB Confirmed. You have received Ksh100.00 from A B 0712345678 on 20/11/26 at 3:45 PM. New M-PESA balance is Ksh100.00.';
     expect(MpesaParser.parseAll([m, m]).length, 1);
   });
 }

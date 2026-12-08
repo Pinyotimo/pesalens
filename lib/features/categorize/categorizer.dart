@@ -6,16 +6,93 @@ class Categorizer {
   Categorizer(this.learned);
 
   static const _keywords = <String, List<String>>{
-    'Utilities': ['kenya power', 'kplc', 'nairobi water', 'zuku', 'faiba', 'dstv', 'gotv', 'startimes', 'safaricom home'],
-    'Groceries': ['naivas', 'quickmart', 'carrefour', 'chandarana', 'cleanshelf', 'supermarket', 'greengrocer', 'butchery', 'mama mboga'],
-    'Transport': ['uber', 'bolt', 'little cab', 'matatu', 'shell', 'rubis', 'total energies', 'petrol', 'fuel', 'kenya railways', 'sgr', 'parking'],
-    'Eating Out': ['kfc', 'java', 'artcaffe', 'pizza', 'restaurant', 'cafe', 'chicken inn', 'dominos', 'glovo', 'eatery'],
+    'Utilities': [
+      'kenya power',
+      'kplc',
+      'nairobi water',
+      'zuku',
+      'faiba',
+      'dstv',
+      'gotv',
+      'startimes',
+      'safaricom home'
+    ],
+    'Groceries': [
+      'naivas',
+      'quickmart',
+      'carrefour',
+      'chandarana',
+      'cleanshelf',
+      'supermarket',
+      'greengrocer',
+      'butchery',
+      'mama mboga'
+    ],
+    'Transport': [
+      'uber',
+      'bolt',
+      'little cab',
+      'matatu',
+      'shell',
+      'rubis',
+      'total energies',
+      'petrol',
+      'fuel',
+      'kenya railways',
+      'sgr',
+      'parking'
+    ],
+    'Eating Out': [
+      'kfc',
+      'java',
+      'artcaffe',
+      'pizza',
+      'restaurant',
+      'cafe',
+      'chicken inn',
+      'dominos',
+      'glovo',
+      'eatery'
+    ],
     'Rent & Housing': ['rent', 'landlord', 'estate', 'caretaker'],
-    'Health': ['pharmacy', 'hospital', 'clinic', 'chemist', 'nhif', 'sha', 'dental'],
+    'Health': [
+      'pharmacy',
+      'hospital',
+      'clinic',
+      'chemist',
+      'nhif',
+      'sha',
+      'dental'
+    ],
     'Education': ['school', 'university', 'college', 'helb', 'academy'],
-    'Savings & Investments': ['m-shwari', 'mshwari', 'ziidi', 'sacco', 'mali', 'etf', 'stanbic', 'ncba', 'kcb mpesa'],
-    'Betting': ['sportpesa', 'betika', 'odibets', 'mozzart', 'betway', '1xbet', 'betin'],
-    'Entertainment': ['netflix', 'showmax', 'spotify', 'youtube', 'cinema', 'imax'],
+    'Savings & Investments': [
+      'm-shwari',
+      'mshwari',
+      'ziidi',
+      'sacco',
+      'mali',
+      'etf',
+      'stanbic',
+      'ncba',
+      'kcb mpesa'
+    ],
+    'Betting': [
+      'sportpesa',
+      'betika',
+      'odibets',
+      'mozzart',
+      'betway',
+      '1xbet',
+      'betin'
+    ],
+    'Entertainment': [
+      'netflix',
+      'showmax',
+      'spotify',
+      'youtube',
+      'cinema',
+      'imax'
+    ],
     'Shopping': ['jumia', 'kilimall', 'mall', 'boutique', 'shop'],
   };
 
@@ -41,6 +118,8 @@ class Categorizer {
         return 'Cash Withdrawal';
       case TxType.deposit:
         return 'Cash Deposit';
+      case TxType.transfer:
+        return 'Internal Transfers';
       case TxType.received:
         return 'Income';
       default:

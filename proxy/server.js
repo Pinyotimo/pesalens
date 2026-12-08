@@ -1,9 +1,20 @@
 import express from "express";
 import Anthropic from "@anthropic-ai/sdk";
+import { fileURLToPath } from "node:url";
+import { createNseStore, nseRouter, startNseScheduler } from "./nse.js";
 
 const app = express();
 app.use(express.json({ limit: "100kb" }));
-const client = new Anthropic(); // reads ANTHROPIC_API_KEY from env
+const nseStore = createNseStore({
+  file: fileURLToPath(new URL("./nse-cache.json", import.meta.url)),
+});
+await nseStore.load();
+
+let anthropic;
+function getClient() {
+  anthropic ??= new Anthropic(); // reads ANTHROPIC_API_KEY from env
+  return anthropic;
+}
 
 app.post("/categorize", async (req, res) => {
   try {
@@ -11,7 +22,7 @@ app.post("/categorize", async (req, res) => {
     if (!Array.isArray(payees) || !Array.isArray(categories) || payees.length > 60) {
       return res.status(400).json({ error: "bad request" });
     }
-    const msg = await client.messages.create({
+    const msg = await getClient().messages.create({
       model: "claude-haiku-5-5",
       max_tokens: 2000,
       system:
@@ -31,6 +42,12 @@ app.post("/categorize", async (req, res) => {
     console.error(e);
     res.status(500).json({ error: String(e.message || e) });
   }
+});
+
+app.use("/api", nseRouter({ store: nseStore, apiKey: process.env.PROXY_API_KEY }));
+startNseScheduler({
+  store: nseStore,
+  onRefresh: (d) => console.log(`NSE: ${d.quotes.length} tickers (${d.source})`),
 });
 
 app.listen(3000, "0.0.0.0", () => console.log("proxy on :3000"));

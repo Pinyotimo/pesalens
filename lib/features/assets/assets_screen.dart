@@ -1,0 +1,433 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import '../../core/format.dart';
+import '../../core/theme.dart';
+import '../../core/widgets.dart';
+import '../../data/database.dart';
+
+const _assetKinds = <String, IconData>{
+  'Cash': Icons.payments_rounded,
+  'Bank account': Icons.account_balance_rounded,
+  'Savings': Icons.savings_rounded,
+  'Investment': Icons.trending_up_rounded,
+  'Property': Icons.home_work_rounded,
+  'Vehicle': Icons.directions_car_rounded,
+  'Business': Icons.storefront_rounded,
+  'Other': Icons.category_rounded,
+};
+
+const _liabilityKinds = <String, IconData>{
+  'Loan': Icons.request_quote_rounded,
+  'Credit / Fuliza': Icons.credit_card_rounded,
+  'Owed to someone': Icons.handshake_rounded,
+  'Other debt': Icons.money_off_rounded,
+};
+
+IconData _iconFor(String kind) =>
+    _assetKinds[kind] ?? _liabilityKinds[kind] ?? Icons.category_rounded;
+
+Color _colorFor(String kind) {
+  final i = _kindOrder.indexOf(kind);
+  return AppColors
+      .chart[(i < 0 ? _kindOrder.length : i) % AppColors.chart.length];
+}
+
+final _kindOrder = [
+  ..._assetKinds.keys,
+  ..._liabilityKinds.keys,
+  'M-Pesa wallet'
+];
+
+class _AssetsData {
+  final List<Asset> items;
+  final ({double balance, DateTime at})? wallet;
+  _AssetsData(this.items, this.wallet);
+}
+
+class AssetsScreen extends StatefulWidget {
+  final AppDb db;
+  const AssetsScreen({super.key, required this.db});
+
+  @override
+  State<AssetsScreen> createState() => _AssetsScreenState();
+}
+
+class _AssetsScreenState extends State<AssetsScreen> {
+  late Future<_AssetsData> _future = _load();
+
+  Future<_AssetsData> _load() async =>
+      _AssetsData(await widget.db.assetList(), await widget.db.latestBalance());
+
+  void _reload() => setState(() {
+        _future = _load();
+      });
+
+  Future<void> _edit([Asset? a]) async {
+    final res = await showDialog<_AssetForm>(
+      context: context,
+      builder: (_) => _AssetDialog(existing: a),
+    );
+    if (res == null) return;
+    await widget.db.saveAsset(
+        id: a?.id,
+        name: res.name,
+        kind: res.kind,
+        value: res.value,
+        isLiability: res.isLiability);
+    _reload();
+  }
+
+  Future<void> _delete(Asset a) async {
+    if (!await confirm(context,
+        title: 'Delete "${a.name}"?', message: 'This cannot be undone.')) {
+      return;
+    }
+    await widget.db.deleteAsset(a.id);
+    _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Assets')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _edit(),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Add'),
+      ),
+      body: ContentWidth(
+        child: FutureBuilder<_AssetsData>(
+          future: _future,
+          builder: (context, snap) {
+            if (!snap.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final cs = Theme.of(context).colorScheme;
+            final d = snap.data!;
+            final assets = d.items.where((a) => !a.isLiability).toList();
+            final debts = d.items.where((a) => a.isLiability).toList();
+            final wallet = d.wallet?.balance ?? 0;
+            final totalAssets =
+                assets.fold<double>(0, (a, b) => a + b.value) + wallet;
+            final totalDebts = debts.fold<double>(0, (a, b) => a + b.value);
+            final net = totalAssets - totalDebts;
+
+            // Allocation by kind (assets only).
+            final byKind = <String, double>{};
+            if (wallet > 0) byKind['M-Pesa wallet'] = wallet;
+            for (final a in assets) {
+              byKind[a.kind] = (byKind[a.kind] ?? 0) + a.value;
+            }
+            final kinds = byKind.entries.where((e) => e.value > 0).toList()
+              ..sort((a, b) => b.value.compareTo(a.value));
+
+            var i = 0;
+            Widget stagger(Widget w) => FadeSlideIn(index: i++, child: w);
+
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 112),
+              children: [
+                stagger(HeroCard(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Net worth',
+                            style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.85))),
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: AnimatedMoney(
+                              value: net,
+                              style: const TextStyle(
+                                  fontSize: 38,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -1)),
+                        ),
+                        const SizedBox(height: 18),
+                        Row(children: [
+                          Expanded(
+                              child: HeroStat(
+                                  icon: Icons.arrow_upward_rounded,
+                                  label: 'Assets',
+                                  value: totalAssets)),
+                          Expanded(
+                              child: HeroStat(
+                                  icon: Icons.arrow_downward_rounded,
+                                  label: 'Liabilities',
+                                  value: totalDebts)),
+                        ]),
+                      ]),
+                )),
+                if (kinds.isNotEmpty) ...[
+                  stagger(const SectionHeader('Where your money is')),
+                  stagger(SoftCard(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: SizedBox(
+                              height: 16,
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween(begin: 0, end: 1),
+                                duration: const Duration(milliseconds: 900),
+                                curve: Curves.easeOutCubic,
+                                builder: (_, t, __) => Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: FractionallySizedBox(
+                                    widthFactor: t,
+                                    child: Row(children: [
+                                      for (final e in kinds)
+                                        Expanded(
+                                          flex: (e.value / totalAssets * 1000)
+                                              .round()
+                                              .clamp(1, 1000),
+                                          child: Container(
+                                            margin:
+                                                const EdgeInsets.only(right: 2),
+                                            color: _colorFor(e.key),
+                                          ),
+                                        ),
+                                    ]),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Wrap(spacing: 16, runSpacing: 8, children: [
+                            for (final e in kinds)
+                              Row(mainAxisSize: MainAxisSize.min, children: [
+                                Container(
+                                    width: 10,
+                                    height: 10,
+                                    decoration: BoxDecoration(
+                                        color: _colorFor(e.key),
+                                        shape: BoxShape.circle)),
+                                const SizedBox(width: 6),
+                                Text(
+                                    '${e.key} · ${(e.value / totalAssets * 100).round()}%',
+                                    style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: cs.onSurfaceVariant)),
+                              ]),
+                          ]),
+                        ]),
+                  )),
+                ],
+                stagger(const SectionHeader('Assets')),
+                if (d.wallet != null)
+                  stagger(Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _tile(context,
+                        title: 'M-Pesa wallet',
+                        subtitle:
+                            'Auto · ${DateFormat('d MMM, h:mm a').format(d.wallet!.at)}',
+                        kind: 'M-Pesa wallet',
+                        icon: Icons.phone_android_rounded,
+                        value: wallet,
+                        color: AppColors.income(context)),
+                  )),
+                if (assets.isEmpty && d.wallet == null)
+                  stagger(const SoftCard(
+                      child: Center(
+                          child: Text('Add savings, property, investments…'))))
+                else
+                  for (final a in assets) stagger(_assetTile(context, a)),
+                if (debts.isNotEmpty) ...[
+                  stagger(const SectionHeader('Liabilities')),
+                  for (final a in debts) stagger(_assetTile(context, a)),
+                ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _assetTile(BuildContext context, Asset a) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: _tile(
+          context,
+          title: a.name,
+          subtitle:
+              '${a.kind} · updated ${DateFormat('d MMM y').format(a.updatedAt)}',
+          kind: a.kind,
+          icon: _iconFor(a.kind),
+          value: a.value,
+          color: a.isLiability ? AppColors.expense(context) : null,
+          onTap: () => _edit(a),
+          onDelete: () => _delete(a),
+          negative: a.isLiability,
+        ),
+      );
+
+  Widget _tile(BuildContext context,
+      {required String title,
+      required String subtitle,
+      required String kind,
+      required IconData icon,
+      required double value,
+      Color? color,
+      VoidCallback? onTap,
+      VoidCallback? onDelete,
+      bool negative = false}) {
+    final cs = Theme.of(context).colorScheme;
+    return SoftCard(
+      onTap: onTap,
+      child: Row(children: [
+        IconBadge(icon: icon, color: _colorFor(kind), size: 46),
+        const SizedBox(width: 12),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+            Text(subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Text('${negative ? '-' : ''}${ksh(value)}',
+            style: TextStyle(fontWeight: FontWeight.w800, color: color)),
+        if (onDelete != null)
+          PopupMenuButton<String>(
+            onSelected: (v) => v == 'edit' ? onTap?.call() : onDelete(),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'edit', child: Text('Edit')),
+              PopupMenuItem(value: 'del', child: Text('Delete')),
+            ],
+          ),
+      ]),
+    );
+  }
+}
+
+class _AssetForm {
+  final String name, kind;
+  final double value;
+  final bool isLiability;
+  _AssetForm(this.name, this.kind, this.value, this.isLiability);
+}
+
+class _AssetDialog extends StatefulWidget {
+  final Asset? existing;
+  const _AssetDialog({this.existing});
+
+  @override
+  State<_AssetDialog> createState() => _AssetDialogState();
+}
+
+class _AssetDialogState extends State<_AssetDialog> {
+  late bool _liab = widget.existing?.isLiability ?? false;
+  late String _kind = widget.existing?.kind ?? 'Savings';
+  late final _name = TextEditingController(text: widget.existing?.name);
+  late final _value = TextEditingController(
+      text: widget.existing == null
+          ? ''
+          : widget.existing!.value.round().toString());
+  String? _nameErr, _valErr;
+
+  Map<String, IconData> get _kinds => _liab ? _liabilityKinds : _assetKinds;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _value.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final v = double.tryParse(_value.text.replaceAll(',', '').trim());
+    setState(() {
+      _nameErr = _name.text.trim().isEmpty ? 'Give it a name' : null;
+      _valErr = v == null || v < 0 ? 'Enter a valid amount' : null;
+    });
+    if (_nameErr != null || _valErr != null) return;
+    Navigator.pop(context, _AssetForm(_name.text.trim(), _kind, v!, _liab));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.existing == null ? 'Add item' : 'Edit item'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                  value: false,
+                  label: Text('Asset'),
+                  icon: Icon(Icons.arrow_upward_rounded)),
+              ButtonSegment(
+                  value: true,
+                  label: Text('Liability'),
+                  icon: Icon(Icons.arrow_downward_rounded)),
+            ],
+            selected: {_liab},
+            onSelectionChanged: (s) => setState(() {
+              _liab = s.first;
+              _kind = _kinds.keys.first;
+            }),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _name,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+                labelText: 'Name',
+                hintText:
+                    _liab ? 'e.g. Car loan' : 'e.g. M-Shwari, Land in Kisumu',
+                errorText: _nameErr),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: _kinds.containsKey(_kind) ? _kind : _kinds.keys.first,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Type'),
+            items: [
+              for (final e in _kinds.entries)
+                DropdownMenuItem(
+                  value: e.key,
+                  child: Row(children: [
+                    Icon(e.value, size: 18),
+                    const SizedBox(width: 10),
+                    Text(e.key),
+                  ]),
+                ),
+            ],
+            onChanged: (v) => setState(() => _kind = v!),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _value,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
+            ],
+            decoration: InputDecoration(
+                labelText: _liab ? 'Amount owed' : 'Current value',
+                prefixText: 'KSh ',
+                errorText: _valErr),
+            onSubmitted: (_) => _save(),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel')),
+        FilledButton(onPressed: _save, child: const Text('Save')),
+      ],
+    );
+  }
+}
