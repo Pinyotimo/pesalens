@@ -62,3 +62,4 @@ Thumbs.db
 *.sqlite3
 statements/
 *.pdf
+*.code-workspace
