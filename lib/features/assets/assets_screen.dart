@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../core/models/holding_value.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../core/format.dart';
@@ -42,7 +44,8 @@ final _kindOrder = [
 class _AssetsData {
   final List<Asset> items;
   final ({double balance, DateTime at})? wallet;
-  _AssetsData(this.items, this.wallet);
+  final List<HoldingValue> holdings;
+  _AssetsData(this.items, this.wallet, this.holdings);
 }
 
 class AssetsScreen extends StatefulWidget {
@@ -56,8 +59,11 @@ class AssetsScreen extends StatefulWidget {
 class _AssetsScreenState extends State<AssetsScreen> {
   late Future<_AssetsData> _future = _load();
 
-  Future<_AssetsData> _load() async =>
-      _AssetsData(await widget.db.assetList(), await widget.db.latestBalance());
+  Future<_AssetsData> _load() async => _AssetsData(
+        await widget.db.assetList(),
+        await widget.db.latestBalance(),
+        await widget.db.holdingsWithPrices(),
+      );
 
   void _reload() => setState(() {
         _future = _load();
@@ -87,6 +93,70 @@ class _AssetsScreenState extends State<AssetsScreen> {
     _reload();
   }
 
+  Future<void> _deleteHolding(BuildContext context, HoldingValue h) async {
+    if (!await confirm(context,
+        title: 'Remove ${h.symbol}?',
+        message:
+            'This removes the holding and its value from your net worth.')) {
+      return;
+    }
+    await widget.db.deleteHolding(h.id);
+    _reload();
+  }
+
+  Future<void> _addHolding(BuildContext context) async {
+    final symbol = TextEditingController();
+    final shares = TextEditingController();
+    final avg = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add NSE holding'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: symbol,
+              decoration:
+                  const InputDecoration(labelText: 'Symbol (e.g. SCOM)'),
+            ),
+            TextField(
+              controller: shares,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Shares'),
+            ),
+            TextField(
+              controller: avg,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Average buy price'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Add')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final s = double.tryParse(shares.text.trim());
+    final a = double.tryParse(avg.text.trim());
+    if (symbol.text.trim().isEmpty || s == null || a == null) return;
+    await widget.db.saveHolding(null, symbol.text.trim().toUpperCase(), s, a);
+    _reload();
+  }
+
+  String _money(double v) => v.toStringAsFixed(0);
+
+  String _shares(double v) =>
+      v == v.toInt() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -108,14 +178,19 @@ class _AssetsScreenState extends State<AssetsScreen> {
             final assets = d.items.where((a) => !a.isLiability).toList();
             final debts = d.items.where((a) => a.isLiability).toList();
             final wallet = d.wallet?.balance ?? 0;
-            final totalAssets =
-                assets.fold<double>(0, (a, b) => a + b.value) + wallet;
+            final portfolioValue =
+                d.holdings.fold<double>(0, (s, h) => s + h.value);
+            final portfolioPl = d.holdings.fold<double>(0, (s, h) => s + h.pl);
+            final totalAssets = assets.fold<double>(0, (a, b) => a + b.value) +
+                wallet +
+                portfolioValue;
             final totalDebts = debts.fold<double>(0, (a, b) => a + b.value);
             final net = totalAssets - totalDebts;
 
             // Allocation by kind (assets only).
             final byKind = <String, double>{};
             if (wallet > 0) byKind['M-Pesa wallet'] = wallet;
+            if (portfolioValue > 0) byKind['NSE portfolio'] = portfolioValue;
             for (final a in assets) {
               byKind[a.kind] = (byKind[a.kind] ?? 0) + a.value;
             }
@@ -160,6 +235,62 @@ class _AssetsScreenState extends State<AssetsScreen> {
                         ]),
                       ]),
                 )),
+                if (d.holdings.isNotEmpty) ...[
+                  stagger(SoftCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          const Expanded(child: SectionHeader('NSE portfolio')),
+                          TextButton.icon(
+                            onPressed: () => _addHolding(context),
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('Add'),
+                          ),
+                        ]),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${_money(portfolioValue)} value · '
+                          '${portfolioPl >= 0 ? '+' : '−'}'
+                          '${_money(portfolioPl.abs())}',
+                          style: TextStyle(
+                              color: cs.primary, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 10),
+                        for (final h in d.holdings) ...[
+                          Row(children: [
+                            Expanded(
+                              child: Text(
+                                  '${h.symbol} · ${_shares(h.shares)} sh',
+                                  style: const TextStyle(fontSize: 13)),
+                            ),
+                            Text(_money(h.value),
+                                style: const TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w600)),
+                            IconButton(
+                              padding: EdgeInsets.zero,
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.delete_outline_rounded,
+                                  size: 18),
+                              onPressed: () => _deleteHolding(context, h),
+                            ),
+                          ]),
+                          Text(
+                            'cost ${_money(h.cost)} · '
+                            '${h.pl >= 0 ? '+' : '−'}'
+                            '${_money(h.pl.abs())}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: h.pl >= 0 ? Colors.green : cs.error,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                      ],
+                    ),
+                  )),
+                  const SizedBox(height: 12),
+                ],
                 if (kinds.isNotEmpty) ...[
                   stagger(const SectionHeader('Where your money is')),
                   stagger(SoftCard(

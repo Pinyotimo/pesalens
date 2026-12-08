@@ -9,6 +9,7 @@ Offline-first M-Pesa expense tracker for Android. Imports M-Pesa SMS, parses eac
 ## Features
 
 - Import M-Pesa SMS directly from the inbox (Android only)
+- Import bank SMS too (Equity, KCB, Co-op Bank, NCBA), tagged with a source column so the two can be told apart
 - Parser for received, sent, paybill, till, withdraw, deposit, airtime and Fuliza messages
 - Duplicate protection using the M-Pesa transaction code
 - Unrecognised messages are stored, not dropped, so parser gaps stay visible
@@ -25,6 +26,8 @@ Offline-first M-Pesa expense tracker for Android. Imports M-Pesa SMS, parses eac
 - **Income:** received transactions only
 - **Spending:** sent, paybill, till, airtime, withdrawals
 - **Excluded from both:** cash deposits and Fuliza principal
+- **Transfers** (M-Pesa <-> bank, or bank to M-Pesa) are neither income nor spending, so they don't double-count; their fees still count
+- **NSE holdings:** cached quotes plus your share holdings; market value is added to net worth on the Assets screen
 - **Fees:** transaction costs and Fuliza interest, tracked separately
 
 ## Tech stack

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:drift/drift.dart';
 
+import '../core/models/holding_value.dart';
 import '../core/models/nse_quote.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
@@ -118,6 +119,43 @@ class StockHoldings extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// User-defined tags for transactions (e.g. #SideHustle).
+class Tags extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+
+  /// ARGB colour integer, so the label keeps its colour in dark mode too.
+  IntColumn get color => integer().withDefault(const Constant(0))();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Join table: which tags sit on which transaction.
+class TransactionTags extends Table {
+  TextColumn get code => text()();
+  IntColumn get tagId => integer()();
+
+  @override
+  Set<Column> get primaryKey => {code, tagId};
+}
+
+/// A tag plus how many transactions carry it.
+class TagItem {
+  const TagItem({
+    required this.id,
+    required this.name,
+    required this.color,
+    required this.count,
+  });
+
+  final int id;
+  final String name;
+  final int color;
+  final int count;
+}
+
 @DriftDatabase(tables: [
   Transactions,
   CategoryRules,
@@ -127,13 +165,18 @@ class StockHoldings extends Table {
   Assets,
   NseTickers,
   StockHoldings,
-  DeletedTransactions
+  DeletedTransactions,
+  Tags,
+  TransactionTags
 ])
 class AppDb extends _$AppDb {
   AppDb({QueryExecutor? executor}) : super(executor ?? _open());
 
+  /// Opens an in-memory (or injected) database for tests.
+  AppDb.forTesting(QueryExecutor executor) : this(executor: executor);
+
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -164,6 +207,10 @@ class AppDb extends _$AppDb {
               "WHEN 'deposit' THEN 'Transfer' "
               "ELSE 'Expense' END",
             );
+          }
+          if (from < 6) {
+            await m.createTable(tags);
+            await m.createTable(transactionTags);
           }
         },
       );
@@ -306,6 +353,79 @@ class AppDb extends _$AppDb {
 
   Future<int> deleteHolding(int id) =>
       (delete(stockHoldings)..where((t) => t.id.equals(id))).go();
+
+  /// Holdings joined to the latest cached price.
+  /// Latest cached price per symbol (empty when no feed has been synced).
+  Future<Map<String, double>> prices() async {
+    final rows = await tickers();
+    return {for (final t in rows) t.symbol: t.price};
+  }
+
+  Future<List<HoldingValue>> holdingsWithPrices() async {
+    final prices = {for (final t in await tickers()) t.symbol: t.price};
+    return [
+      for (final h in await holdings())
+        HoldingValue(
+          id: h.id,
+          symbol: h.symbol,
+          shares: h.shares,
+          avgBuyPrice: h.avgBuyPrice,
+          price: prices[h.symbol] ?? 0,
+        ),
+    ];
+  }
+
+  Future<List<TagItem>> tagsWithCounts() async {
+    final rows =
+        await (select(tags)..orderBy([(t) => OrderingTerm.asc(t.name)])).get();
+    return [
+      for (final t in rows)
+        TagItem(
+          id: t.id,
+          name: t.name,
+          color: t.color,
+          count: (await (select(transactionTags)
+                    ..where((x) => x.tagId.equals(t.id)))
+                  .get())
+              .length,
+        ),
+    ];
+  }
+
+  Future<int> addTag(String name, int color) => into(tags).insert(
+        TagsCompanion.insert(
+          name: name,
+          color: Value(color),
+          createdAt: DateTime.now(),
+        ),
+      );
+
+  Future<int> renameTag(int id, String name) =>
+      (update(tags)..where((t) => t.id.equals(id)))
+          .write(TagsCompanion(name: Value(name)));
+
+  /// Deletes the tag and every link to it.
+  Future<int> deleteTag(int id) => transaction(() async {
+        await (delete(transactionTags)..where((t) => t.tagId.equals(id))).go();
+        return (delete(tags)..where((t) => t.id.equals(id))).go();
+      });
+
+  Future<void> addTagToTransaction(String code, int tagId) =>
+      into(transactionTags).insertOnConflictUpdate(
+        TransactionTagsCompanion.insert(code: code, tagId: tagId),
+      );
+
+  Future<void> removeTagFromTransaction(String code, int tagId) => (delete(
+        transactionTags,
+      )..where(
+              (t) => t.code.equals(code) & t.tagId.equals(tagId),
+            ))
+          .go();
+
+  Future<List<String>> unparsedBodies() => (select(unparsedMessages)
+        ..orderBy([(t) => OrderingTerm.desc(t.receivedAt)]))
+      .get()
+      .then((rows) => rows.map((r) => r.body).toList());
 
   Future<List<String>> uncategorizedCounterparties() async {
     final rows = await (select(transactions)

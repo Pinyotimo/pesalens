@@ -27,12 +27,14 @@ class HomeScreen extends StatefulWidget {
   final AppDb db;
   final ProfileController profile;
   final ValueChanged<int> onGoTo; // switch shell tab
+  final VoidCallback? onOpenReports;
   final VoidCallback onOpenSettings;
   const HomeScreen({
     super.key,
     required this.db,
     required this.profile,
     required this.onGoTo,
+    this.onOpenReports,
     required this.onOpenSettings,
   });
 
@@ -126,6 +128,27 @@ class _HomeScreenState extends State<HomeScreen> {
                       stagger(_monthRow(context, d, wide)),
                       const SizedBox(height: 16),
                       stagger(_budgetCard(context, d)),
+                      stagger(SoftCard(
+                        onTap: () {
+                          widget.onOpenReports?.call();
+                        },
+                        child: Row(
+                          children: [
+                            IconBadge(
+                              icon: Icons.insights_rounded,
+                              color: Theme.of(context).colorScheme.primary,
+                              size: 40,
+                            ),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Text(
+                                'Reports: daily to annual, top payees and fees',
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right_rounded, size: 20),
+                          ],
+                        ),
+                      )),
                       stagger(SectionHeader('Recent activity',
                           action: d.recent.isEmpty ? null : 'See all',
                           onAction: () => widget.onGoTo(1))),
@@ -387,7 +410,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final limit = d.budgets.values.fold<double>(0, (a, b) => a + b);
     if (limit == 0) {
       return SoftCard(
-        onTap: () => widget.onGoTo(2),
+        onTap: () => widget.onGoTo(3),
         child: Row(children: [
           IconBadge(icon: Icons.pie_chart_rounded, color: cs.primary, size: 48),
           const SizedBox(width: 14),
@@ -414,7 +437,7 @@ class _HomeScreenState extends State<HomeScreen> {
             : cs.primary;
     final left = limit - spent;
     return SoftCard(
-      onTap: () => widget.onGoTo(2),
+      onTap: () => widget.onGoTo(3),
       child: Row(children: [
         RingGauge(
           value: ratio,

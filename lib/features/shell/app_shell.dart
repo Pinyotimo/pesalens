@@ -5,6 +5,7 @@ import '../../data/database.dart';
 import '../assets/assets_screen.dart';
 import '../budget/budget_screen.dart';
 import '../home/home_screen.dart';
+import '../more/more_screen.dart';
 import '../reports/reports_screen.dart';
 import '../settings/settings_screen.dart';
 import '../transactions/transactions_screen.dart';
@@ -30,13 +31,13 @@ class _AppShellState extends State<AppShell> {
   static const _items = [
     (Icons.home_outlined, Icons.home_rounded, 'Home'),
     (Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'Activity'),
+    (Icons.grid_view_rounded, Icons.more_horiz, 'More'),
     (Icons.pie_chart_outline_rounded, Icons.pie_chart_rounded, 'Budget'),
     (
       Icons.account_balance_wallet_outlined,
       Icons.account_balance_wallet_rounded,
       'Assets'
     ),
-    (Icons.insights_outlined, Icons.insights_rounded, 'Reports'),
   ];
 
   void _go(int i) => setState(() => _index = i);
@@ -59,11 +60,20 @@ class _AppShellState extends State<AppShell> {
             db: widget.db,
             profile: widget.profile,
             onGoTo: _go,
+            onOpenReports: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => ReportsScreen(db: widget.db)),
+                ),
             onOpenSettings: _openSettings),
         1 => TransactionsScreen(key: const ValueKey('tx'), db: widget.db),
-        2 => BudgetScreen(key: const ValueKey('budget'), db: widget.db),
-        3 => AssetsScreen(key: const ValueKey('assets'), db: widget.db),
-        _ => ReportsScreen(key: const ValueKey('reports'), db: widget.db),
+        3 => BudgetScreen(key: const ValueKey('budget'), db: widget.db),
+        4 => AssetsScreen(key: const ValueKey('assets'), db: widget.db),
+        _ => MoreScreen(
+            key: const ValueKey('more'),
+            db: widget.db,
+            themeController: widget.themeController,
+            profile: widget.profile),
       };
 
   @override

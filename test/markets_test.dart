@@ -61,4 +61,20 @@ void main() {
     expect(id > 0, isTrue);
     expect((await db.holdings()).single.symbol, 'EABL');
   });
+
+  test('holdingsWithPrices joins the latest quote', () async {
+    await db.replaceTickers([quote('SCOM', 110, 1)]);
+    await db.addHolding('SCOM', 10, 100);
+
+    final rows = await db.holdingsWithPrices();
+    expect(rows.single.price, 110);
+    expect(rows.single.value, 1100);
+    expect(rows.single.cost, 1000);
+    expect(rows.single.pl, 100);
+  });
+
+  test('a holding without a quote prices at zero', () async {
+    await db.addHolding('NOPE', 5, 10);
+    expect((await db.holdingsWithPrices()).single.price, 0);
+  });
 }

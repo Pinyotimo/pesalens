@@ -8,7 +8,10 @@ const kProxyUrl = 'http://10.0.2.2:3000/categorize';
 
 class LlmCategorizer {
   final AppDb db;
-  LlmCategorizer(this.db);
+  final String endpoint;
+
+  LlmCategorizer(this.db, {String? endpoint})
+      : endpoint = endpoint ?? kProxyUrl;
 
   Future<int> run() async {
     final categories = await db.allCategories();
@@ -20,7 +23,7 @@ class LlmCategorizer {
       final batch =
           names.sublist(i, i + 40 > names.length ? names.length : i + 40);
       final res = await http
-          .post(Uri.parse(kProxyUrl),
+          .post(Uri.parse(endpoint),
               headers: {'Content-Type': 'application/json'},
               body: jsonEncode({'payees': batch, 'categories': categories}))
           .timeout(const Duration(seconds: 45));
