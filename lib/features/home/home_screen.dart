@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../core/categories.dart';
 import '../../core/format.dart';
 import '../../core/profile.dart';
 import '../../core/theme.dart';
@@ -21,6 +22,92 @@ class _HomeData {
   final List<TxRow> recent;
   _HomeData(this.balance, this.balanceHistory, this.month, this.budgets,
       this.netWorth, this.hasAssets, this.recent);
+}
+
+/// A deterministic, on-device summary of the current month. No network or LLM
+/// call is made; the Home hero labels it as a local insight.
+class DashboardInsight {
+  final IconData icon;
+  final String title;
+  final String detail;
+  final bool alert;
+
+  const DashboardInsight({
+    required this.icon,
+    required this.title,
+    required this.detail,
+    this.alert = false,
+  });
+
+  static DashboardInsight local({
+    required double spent,
+    required double budgetedSpent,
+    required double budget,
+    required Map<String, double> byCategory,
+    required double fees,
+  }) {
+    final top = byCategory.isEmpty
+        ? null
+        : byCategory.entries.reduce((a, b) => a.value >= b.value ? a : b);
+    final unbudgeted = spent - budgetedSpent;
+    final unbudgetedPositive = unbudgeted > 0 ? unbudgeted : 0.0;
+    if (budget > 0 && budgetedSpent >= budget) {
+      return DashboardInsight(
+        icon: Icons.warning_rounded,
+        title: "You're over budget",
+        detail:
+            '${ksh(budgetedSpent - budget)} over your ${ksh(budget)} budget.',
+        alert: true,
+      );
+    }
+    if (budget > 0 && budgetedSpent / budget >= 0.8) {
+      return DashboardInsight(
+        icon: Icons.savings_outlined,
+        title: 'Almost at your budget',
+        detail:
+            '${ksh(budget - budgetedSpent)} left before you reach ${ksh(budget)}.',
+      );
+    }
+    if (budget > 0 &&
+        unbudgetedPositive > 0 &&
+        unbudgetedPositive >= spent * 0.5) {
+      return DashboardInsight(
+        icon: Icons.tune_rounded,
+        title: 'A lot is not budgeted',
+        detail: '${ksh(unbudgetedPositive)} of this month’s ${ksh(spent)} '
+            'spending has no category limit.',
+      );
+    }
+    if (top != null && spent > 0 && top.value / spent >= 0.4) {
+      final share = top.value / spent * 100;
+      return DashboardInsight(
+        icon: categoryIcon(top.key),
+        title: 'Biggest category: ${top.key}',
+        detail:
+            '${ksh(top.value)} · ${share.round()}% of this month’s spending.',
+      );
+    }
+    if (fees > 0) {
+      return DashboardInsight(
+        icon: Icons.receipt_long_rounded,
+        title: 'Fees add up',
+        detail: 'You paid ${ksh(fees)} in M-Pesa charges this month.',
+      );
+    }
+    if (spent == 0) {
+      return const DashboardInsight(
+        icon: Icons.spa_rounded,
+        title: 'A clean slate',
+        detail: 'No expenses recorded this month yet.',
+      );
+    }
+    return DashboardInsight(
+      icon: Icons.trending_up_rounded,
+      title: 'Steady month',
+      detail: 'Top category is ${top?.key ?? 'other'} at '
+          '${ksh(top?.value ?? 0)}.',
+    );
+  }
 }
 
 class HomeScreen extends StatefulWidget {
@@ -270,72 +357,211 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
     return HeroCard(
       padding: EdgeInsets.zero,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Text('M-Pesa balance',
-                  style:
-                      TextStyle(color: Colors.white.withValues(alpha: 0.85))),
-              const Spacer(),
-              Text('as of ${DateFormat('d MMM, h:mm a').format(bal.at)}',
-                  style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.white.withValues(alpha: 0.7))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Text('M-Pesa balance',
+                    style:
+                        TextStyle(color: Colors.white.withValues(alpha: 0.85))),
+                const Spacer(),
+                Text('as of ${DateFormat('d MMM, h:mm a').format(bal.at)}',
+                    style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.white.withValues(alpha: 0.7))),
+              ]),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: AnimatedMoney(
+                    value: bal.balance,
+                    style: const TextStyle(
+                        fontSize: 38,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -1)),
+              ),
             ]),
-            const SizedBox(height: 4),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: AnimatedMoney(
-                  value: bal.balance,
-                  style: const TextStyle(
-                      fontSize: 38,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -1)),
-            ),
-          ]),
-        ),
-        SizedBox(
-          height: 78,
-          child: spots.length < 2
-              ? null
-              : Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: LineChart(
-                    LineChartData(
-                      gridData: const FlGridData(show: false),
-                      titlesData: const FlTitlesData(show: false),
-                      borderData: FlBorderData(show: false),
-                      lineTouchData: const LineTouchData(enabled: false),
-                      lineBarsData: [
-                        LineChartBarData(
-                          spots: spots,
-                          isCurved: true,
-                          barWidth: 3,
-                          color: Colors.white,
-                          dotData: const FlDotData(show: false),
-                          belowBarData: BarAreaData(
-                            show: true,
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.white.withValues(alpha: 0.32),
-                                Colors.white.withValues(alpha: 0),
-                              ],
+          ),
+          SizedBox(
+            height: 78,
+            child: spots.length < 2
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: LineChart(
+                      LineChartData(
+                        gridData: const FlGridData(show: false),
+                        titlesData: const FlTitlesData(show: false),
+                        borderData: FlBorderData(show: false),
+                        lineTouchData: const LineTouchData(enabled: false),
+                        lineBarsData: [
+                          LineChartBarData(
+                            spots: spots,
+                            isCurved: true,
+                            barWidth: 3,
+                            color: Colors.white,
+                            dotData: const FlDotData(show: false),
+                            belowBarData: BarAreaData(
+                              show: true,
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.white.withValues(alpha: 0.32),
+                                  Colors.white.withValues(alpha: 0),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                      duration: const Duration(milliseconds: 900),
+                      curve: Curves.easeOutCubic,
                     ),
-                    duration: const Duration(milliseconds: 900),
-                    curve: Curves.easeOutCubic,
+                  ),
+          ),
+          _heroSnapshot(d),
+        ],
+      ),
+    );
+  }
+
+  /// Balance hero's lower half: this-month spend vs budget, top category and
+  /// one deterministic insight computed on device. No network or LLM call, so
+  /// it is safe to show before the user opts into AI anywhere.
+  Widget _heroSnapshot(_HomeData d) {
+    final spent = d.month.expenses;
+    final budget = d.budgets.values.fold<double>(0, (a, b) => a + b);
+    final budgetedSpent = d.budgets.keys
+        .fold<double>(0, (a, k) => a + (d.month.byCategory[k] ?? 0));
+    final top = d.month.byCategory.isEmpty
+        ? null
+        : d.month.byCategory.entries
+            .reduce((a, b) => a.value >= b.value ? a : b);
+    final insight = DashboardInsight.local(
+      spent: spent,
+      budgetedSpent: budgetedSpent,
+      budget: budget,
+      byCategory: d.month.byCategory,
+      fees: d.month.fees,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.insights_rounded, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                'This month at a glance',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                'Local',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Colors.white.withValues(alpha: 0.7),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _HeroPill('Spent', ksh(spent), 1),
+              const SizedBox(width: 8),
+              _HeroPill(
+                'Budget',
+                budget > 0
+                    ? '${ksh(budgetedSpent)} of ${ksh(budget)}'
+                    : 'No budget set',
+                1,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _HeroPill(
+            'Top category',
+            top == null ? '—' : '${top.key} · ${ksh(top.value)}',
+            0,
+          ),
+          const SizedBox(height: 12),
+          budget > 0
+              ? ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: (budgetedSpent / budget).clamp(0.0, 1.0),
+                    minHeight: 6,
+                    backgroundColor: Colors.white.withValues(alpha: 0.2),
+                    valueColor:
+                        const AlwaysStoppedAnimation<Color>(Colors.white),
+                  ),
+                )
+              : ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    height: 6,
+                    color: Colors.white.withValues(alpha: 0.2),
                   ),
                 ),
-        ),
-      ]),
+          const SizedBox(height: 6),
+          Text(
+            budget > 0
+                ? budgetedSpent > budget
+                    ? '${ksh(budgetedSpent - budget)} over ${ksh(budget)}'
+                    : '${ksh(budget - budgetedSpent)} left of ${ksh(budget)}'
+                : 'Add a category budget in Budgets to see what is left.',
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.white.withValues(alpha: 0.8),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(insight.icon, size: 26, color: Colors.white),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      insight.title,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      insight.detail,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.9),
+                        fontSize: 12.5,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -465,5 +691,52 @@ class _HomeScreenState extends State<HomeScreen> {
         const Icon(Icons.chevron_right_rounded),
       ]),
     );
+  }
+}
+
+class _HeroPill extends StatelessWidget {
+  const _HeroPill(this.label, this.value, this.flex);
+
+  final String label;
+  final String value;
+  final int flex;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              color: Colors.white.withValues(alpha: 0.75),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+    // flex 0 = full width (used in a vertical Column); otherwise flex along
+    // the Row's horizontal axis.
+    if (flex == 0) return content;
+    return Expanded(flex: flex, child: content);
   }
 }

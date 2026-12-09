@@ -5,6 +5,7 @@ import 'package:mpesa_planner/core/profile.dart';
 import 'package:mpesa_planner/core/theme.dart';
 import 'package:mpesa_planner/data/database.dart';
 import 'package:mpesa_planner/features/shell/app_shell.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Widget _harness(AppDb db) => MaterialApp(
       home: AppShell(
@@ -14,43 +15,59 @@ Widget _harness(AppDb db) => MaterialApp(
       ),
     );
 
+Future<void> _openMoreTab(WidgetTester tester) async {
+  await tester.tap(
+    find.descendant(
+        of: find.byType(NavigationBar), matching: find.text('More')),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   late AppDb db;
 
-  setUp(() => db = AppDb.forTesting(NativeDatabase.memory()));
+  setUp(() {
+    // The Insights screen reads proxy settings from shared preferences.
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    db = AppDb.forTesting(NativeDatabase.memory());
+  });
+
   tearDown(() => db.close());
 
-  testWidgets('bottom navigation keeps Home, Activity, More, Budget, Assets',
+  testWidgets(
+      'bottom navigation is Home, Transactions, Insights, Budgets, More',
       (tester) async {
-    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.physicalSize = const Size(560, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(_harness(db));
     await tester.pumpAndSettle();
 
-    for (final label in const [
-      'Home',
-      'Activity',
-      'More',
-      'Budget',
-      'Assets'
-    ]) {
-      expect(find.text(label), findsWidgets, reason: 'missing tab $label');
-    }
-    // More is the third tab, not Reports.
-    expect(find.text('Reports'), findsNothing);
+    final labels = find
+        .byType(NavigationDestination)
+        .evaluate()
+        .map((e) => (e.widget as NavigationDestination).label)
+        .toList();
+    expect(labels, ['Home', 'Transactions', 'Insights', 'Budgets', 'More']);
+    expect(find.byType(NavigationRail), findsNothing);
+
+    // Assets is not a tab any more; it stays reachable from More.
+    await _openMoreTab(tester);
+    expect(find.text('Assets'), findsWidgets);
+    expect(find.text('Reports'), findsWidgets);
+    expect(find.text('AI Insights'), findsWidgets);
   });
 
   testWidgets('More lists all nine modules and opens their screens',
       (tester) async {
-    tester.view.physicalSize = const Size(1200, 2600);
+    // Tall viewport so the whole hub (including the lower groups) is built.
+    tester.view.physicalSize = const Size(560, 2600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(_harness(db));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('More').last);
-    await tester.pumpAndSettle();
+    await _openMoreTab(tester);
 
     final missing = <String>[];
     for (final label in const [

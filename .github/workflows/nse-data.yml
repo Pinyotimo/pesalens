@@ -1,0 +1,94 @@
+name: NSE data refresh
+
+# Refreshes nse.json during Nairobi market hours (weekdays 09:00-15:00 EAT).
+# GitHub cron is UTC; EAT is UTC+3, so 06:00-11:30 UTC is 09:00-14:30 EAT.
+# The script re-checks the hours and skips writes outside them, which also
+# covers runs that GitHub queues late.
+on:
+  schedule:
+    - cron: '0,30 6-11 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nse-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install proxy dependencies
+        working-directory: proxy
+        run: npm ci --omit=optional
+
+      - name: Fetch quotes
+        env:
+          # Optional feed URL (secret or repo variable): a JSON feed that
+          # allows automated access (see robots.txt/terms). When unset the
+          # job writes the built-in placeholders and marks them "sample".
+          NSE_SOURCE_URL: ${{ secrets.NSE_SOURCE_URL || vars.NSE_SOURCE_URL }}
+        run: |
+          set -euo pipefail
+          rm -f nse.json
+          if [ -n "${NSE_SOURCE_URL:-}" ]; then
+            node proxy/nse_fetch.js --output nse.json --require-live
+          else
+            echo "::warning::NSE_SOURCE_URL is not set; writing placeholder quotes marked as sample."
+            node proxy/nse_fetch.js --output nse.json
+          fi
+
+      # Publishes nse.json to the `data` branch (only that file), which the app
+      # can poll as a static JSON URL. For Pages instead, upload this file with
+      # actions/upload-pages-artifact and deploy with actions/deploy-pages.
+      - name: Publish nse.json to the data branch
+        run: |
+          set -euo pipefail
+          if [ ! -f nse.json ]; then
+            echo "No nse.json produced (outside market hours?); skipping publish."
+            exit 0
+          fi
+          git config user.name "NSE Data Bot"
+          git config user.email "nse-data-bot@users.noreply.github.com"
+          mkdir -p "$RUNNER_TEMP"
+          cp nse.json "$RUNNER_TEMP/nse.json"
+
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch origin data
+            git worktree add --force "$RUNNER_TEMP/data" origin/data
+          else
+            git worktree add --detach "$RUNNER_TEMP/data" HEAD
+            git -C "$RUNNER_TEMP/data" checkout --orphan data
+            git -C "$RUNNER_TEMP/data" rm -rf .
+          fi
+
+          cp "$RUNNER_TEMP/nse.json" "$RUNNER_TEMP/data/nse.json"
+          cd "$RUNNER_TEMP/data"
+          git add nse.json
+          if git diff --cached --quiet; then
+            echo "No quote changes; nothing to commit."
+            exit 0
+          fi
+          git commit -m "chore(nse): refresh quotes $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push origin HEAD:data
+          echo "Published nse.json to the data branch."
+
+      - name: Summary
+        run: |
+          {
+            echo "### NSE quotes"
+            echo '```json'
+            node -e "const d=require('$RUNNER_TEMP/nse.json'); console.log(JSON.stringify({updatedAt:d.updatedAt, source:d.source, count:d.quotes.length}, null, 2))"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

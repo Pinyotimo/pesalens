@@ -1,149 +1,284 @@
 import 'package:flutter/material.dart';
+
 import '../../core/profile.dart';
+import '../../core/security/app_lock_controller.dart';
 import '../../core/theme.dart';
 import '../../data/database.dart';
+import '../ai/ai_insights_screen.dart';
 import '../assets/assets_screen.dart';
 import '../budget/budget_screen.dart';
 import '../home/home_screen.dart';
 import '../more/more_screen.dart';
 import '../reports/reports_screen.dart';
 import '../settings/settings_screen.dart';
+import '../transactions/transaction_details_screen.dart';
 import '../transactions/transactions_screen.dart';
+import 'app_router.dart';
+import 'quick_add.dart';
+import 'search_screen.dart';
+
+/// One shell tab. The index is the contract: it is the order in the bar/rail,
+/// the index passed to [HomeScreen.onGoTo], and the index in [AppRoutes.tabs].
+class _Tab {
+  const _Tab(this.label, this.icon, this.selectedIcon);
+
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+}
 
 /// Adaptive navigation: bottom bar on phones, side rail on tablets/desktop.
+///
+/// Five tabs: Home, Transactions, Insights, Budgets, More. All five stay
+/// mounted in an [IndexedStack], so scrolling, selection and filters survive
+/// switching tabs. Assets, Reports, Settings and AI Insights remain reachable
+/// from More (and from deep links).
 class AppShell extends StatefulWidget {
   final AppDb db;
   final ThemeController themeController;
   final ProfileController profile;
-  const AppShell(
-      {super.key,
-      required this.db,
-      required this.themeController,
-      required this.profile});
+  final AppLockController? appLockController;
+
+  const AppShell({
+    super.key,
+    required this.db,
+    required this.themeController,
+    required this.profile,
+    this.appLockController,
+  });
 
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell> {
-  int _index = 0;
-
-  static const _items = [
-    (Icons.home_outlined, Icons.home_rounded, 'Home'),
-    (Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'Activity'),
-    (Icons.grid_view_rounded, Icons.more_horiz, 'More'),
-    (Icons.pie_chart_outline_rounded, Icons.pie_chart_rounded, 'Budget'),
-    (
-      Icons.account_balance_wallet_outlined,
-      Icons.account_balance_wallet_rounded,
-      'Assets'
-    ),
+  static const _tabs = <_Tab>[
+    _Tab('Home', Icons.home_outlined, Icons.home_rounded),
+    _Tab('Transactions', Icons.receipt_long_outlined,
+        Icons.receipt_long_rounded),
+    _Tab('Insights', Icons.insights_rounded, Icons.insights_rounded),
+    _Tab('Budgets', Icons.pie_chart_outline_rounded, Icons.pie_chart_rounded),
+    _Tab('More', Icons.more_horiz_outlined, Icons.more_horiz_rounded),
   ];
 
-  void _go(int i) => setState(() => _index = i);
+  int _index = 0;
 
-  void _openSettings() => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => SettingsScreen(
-              db: widget.db,
-              controller: widget.themeController,
-              profile: widget.profile),
-        ),
-      );
+  @override
+  void initState() {
+    super.initState();
+    ShellNavigator.onTabSelected = _goToTab;
+    ShellNavigator.onOpenRoute = _openRoute;
+  }
 
-  // Screens are rebuilt when selected so they always show fresh data
-  // (e.g. after an import or a category change on another tab).
-  Widget _page() => switch (_index) {
-        0 => HomeScreen(
-            key: const ValueKey('home'),
-            db: widget.db,
-            profile: widget.profile,
-            onGoTo: _go,
-            onOpenReports: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => ReportsScreen(db: widget.db)),
+  @override
+  void dispose() {
+    ShellNavigator.onTabSelected = null;
+    ShellNavigator.onOpenRoute = null;
+    super.dispose();
+  }
+
+  void _goToTab(int index) {
+    if (index < 0 || index >= _tabs.length || index == _index) return;
+    setState(() => _index = index);
+  }
+
+  void _openSettings() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(
+                  db: widget.db,
+                  controller: widget.themeController,
+                  profile: widget.profile,
+                  appLockController: widget.appLockController,
                 ),
-            onOpenSettings: _openSettings),
-        1 => TransactionsScreen(key: const ValueKey('tx'), db: widget.db),
-        3 => BudgetScreen(key: const ValueKey('budget'), db: widget.db),
-        4 => AssetsScreen(key: const ValueKey('assets'), db: widget.db),
-        _ => MoreScreen(
-            key: const ValueKey('more'),
-            db: widget.db,
-            themeController: widget.themeController,
-            profile: widget.profile),
-      };
+      ),
+    );
+  }
+
+  Widget _pages() {
+    return IndexedStack(
+      index: _index,
+      children: [
+        HomeScreen(
+          key: const ValueKey('tab-home'),
+          db: widget.db,
+          profile: widget.profile,
+          onGoTo: _goToTab,
+          // Home keeps its original Reports entry point (unchanged behaviour).
+          onOpenReports: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ReportsScreen(db: widget.db),
+            ),
+          ),
+          onOpenSettings: _openSettings,
+        ),
+        TransactionsScreen(
+          key: const ValueKey('tab-transactions'),
+          db: widget.db,
+        ),
+        AiInsightsScreen(
+          key: const ValueKey('tab-insights'),
+          db: widget.db,
+        ),
+        BudgetScreen(
+          key: const ValueKey('tab-budgets'),
+          db: widget.db,
+        ),
+        MoreScreen(
+          key: const ValueKey('tab-more'),
+          db: widget.db,
+          themeController: widget.themeController,
+          profile: widget.profile,
+        ),
+      ],
+    );
+  }
+
+  bool _openRoute(String path, Uri uri, Object? args) {
+    switch (path) {
+      case AppRoutes.reports:
+        _pushPage(() => ReportsScreen(db: widget.db));
+        return true;
+      case AppRoutes.settings:
+              _pushPage(() => SettingsScreen(
+                    db: widget.db,
+                    controller: widget.themeController,
+                    profile: widget.profile,
+                    appLockController: widget.appLockController,
+                  ));
+              return true;
+      case AppRoutes.assets:
+        _pushPage(() => AssetsScreen(db: widget.db));
+        return true;
+      case AppRoutes.aiInsights:
+        _pushPage(() => AiInsightsScreen(db: widget.db));
+        return true;
+      case AppRoutes.search:
+        _pushPage(() => SearchScreen(
+              db: widget.db,
+              query: uri.queryParameters['q'],
+            ));
+        return true;
+      case AppRoutes.quickAdd:
+        showQuickAdd(context, widget.db);
+        return true;
+    }
+
+    final code = AppRoutes.transactionCode(uri);
+    if (code != null) {
+      _openTransaction(code);
+      return true;
+    }
+    return false;
+  }
+
+  void _pushPage(Widget Function() builder) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => builder()));
+  }
+
+  Future<void> _openTransaction(String code) async {
+    final transaction = await widget.db.transactionByCode(code);
+    if (!mounted) return;
+    if (transaction == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Transaction $code not found')),
+      );
+      return;
+    }
+    _pushPage(() => TransactionDetailsScreen(
+          db: widget.db,
+          transaction: transaction,
+        ));
+  }
+
+  Widget _globalActions() {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        FloatingActionButton(
+          heroTag: 'search',
+          tooltip: 'Search',
+          mini: true,
+          onPressed: () => ShellNavigator.open(context, AppRoutes.search),
+          child: const Icon(Icons.search_rounded),
+        ),
+        const SizedBox(width: 12),
+        FloatingActionButton(
+          heroTag: 'quick-add',
+          tooltip: 'Quick add',
+          onPressed: () => showQuickAdd(context, widget.db),
+          child: const Icon(Icons.add_rounded),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= Breakpoints.compact;
-    final body = AnimatedSwitcher(
-      duration: const Duration(milliseconds: 280),
-      switchInCurve: Curves.easeOutCubic,
-      transitionBuilder: (child, anim) => FadeTransition(
-        opacity: anim,
-        child: SlideTransition(
-          position: Tween(begin: const Offset(0, 0.02), end: Offset.zero)
-              .animate(anim),
-          child: child,
-        ),
-      ),
-      child: _page(),
-    );
+    final pages = _pages();
 
     if (wide) {
-      final extended = width >= 1100;
       return Scaffold(
-        body: Row(children: [
-          SafeArea(
-            child: NavigationRail(
-              selectedIndex: _index,
-              onDestinationSelected: _go,
-              extended: extended,
-              labelType: extended
-                  ? NavigationRailLabelType.none
-                  : NavigationRailLabelType.all,
-              trailing: Expanded(
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: IconButton(
+        body: Row(
+          children: [
+            SafeArea(
+              child: NavigationRail(
+                selectedIndex: _index,
+                onDestinationSelected: _goToTab,
+                extended: width >= 1100,
+                labelType: width >= 1100
+                    ? NavigationRailLabelType.none
+                    : NavigationRailLabelType.all,
+                trailing: Expanded(
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: IconButton(
                         tooltip: 'Settings',
                         icon: const Icon(Icons.settings_rounded),
-                        onPressed: _openSettings),
+                        onPressed: _openSettings,
+                      ),
+                    ),
                   ),
                 ),
+                destinations: [
+                  for (final tab in _tabs)
+                    NavigationRailDestination(
+                      icon: Icon(tab.icon),
+                      selectedIcon: Icon(tab.selectedIcon),
+                      label: Text(tab.label),
+                    ),
+                ],
               ),
-              destinations: [
-                for (final i in _items)
-                  NavigationRailDestination(
-                    icon: Icon(i.$1),
-                    selectedIcon: Icon(i.$2),
-                    label: Text(i.$3),
-                  ),
-              ],
             ),
-          ),
-          Expanded(child: body),
-        ]),
+            Expanded(child: pages),
+          ],
+        ),
+        floatingActionButton: _globalActions(),
       );
     }
 
     return Scaffold(
-      body: body,
+      body: pages,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: _go,
+        onDestinationSelected: _goToTab,
         destinations: [
-          for (final i in _items)
+          for (final tab in _tabs)
             NavigationDestination(
-                icon: Icon(i.$1), selectedIcon: Icon(i.$2), label: i.$3),
+              icon: Icon(tab.icon),
+              selectedIcon: Icon(tab.selectedIcon),
+              label: tab.label,
+            ),
         ],
       ),
+      floatingActionButton: _globalActions(),
     );
   }
 }

@@ -5,8 +5,10 @@ import '../../core/profile.dart';
 import '../../core/widgets.dart';
 import '../../core/theme.dart';
 import '../../data/database.dart';
+import '../assets/assets_screen.dart';
 import '../ai/ai_insights_screen.dart';
 import '../categories/category_ui.dart';
+import '../more/about_screen.dart';
 import '../more/nse_market_screen.dart';
 import '../more/sms_permissions_screen.dart';
 import '../more/tags_screen.dart';
@@ -78,7 +80,7 @@ class MoreScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Profile, theme and privacy settings',
+                          'Profile, theme and appearance',
                           style: TextStyle(
                               fontSize: 12.5, color: cs.onSurfaceVariant),
                         ),
@@ -91,8 +93,21 @@ class MoreScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             ..._group(
-              context,
-              'Analytics & Markets',
+                          context,
+                          'Money & Assets',
+                          [
+                            _tile(
+                              context,
+                              icon: Icons.account_balance_wallet_rounded,
+                              title: 'Assets',
+                              subtitle: 'Cash, savings, loans and net worth',
+                              onTap: () => _open(context, AssetsScreen(db: db)),
+                            ),
+                          ],
+                        ),
+                        ..._group(
+                          context,
+                          'Analytics & Markets',
               [
                 _tile(
                   context,
@@ -173,18 +188,32 @@ class MoreScreen extends StatelessWidget {
               ],
             ),
             ..._group(
-              context,
-              'Community',
-              [
-                _tile(
-                  context,
-                  icon: Icons.ios_share_rounded,
-                  title: 'Share with Friends',
-                  subtitle: 'Invite someone to track M-Pesa & NSE',
-                  onTap: _share,
-                ),
-              ],
-            ),
+                          context,
+                          'Community',
+                          [
+                            _tile(
+                              context,
+                              icon: Icons.info_outline_rounded,
+                              title: 'About',
+                              subtitle: 'Why Pesa Planner, privacy and data',
+                              onTap: () => _open(
+                                context,
+                                AboutScreen(
+                                  db: db,
+                                  profile: profile,
+                                  themeController: themeController,
+                                ),
+                              ),
+                            ),
+                            _tile(
+                              context,
+                              icon: Icons.ios_share_rounded,
+                              title: 'Share with Friends',
+                              subtitle: 'Invite someone to track M-Pesa & NSE',
+                              onTap: _share,
+                            ),
+                          ],
+                        ),
           ],
         ),
       ),

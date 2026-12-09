@@ -7,6 +7,8 @@ import '../categories/category_ui.dart';
 import '../categorize/llm_categorizer.dart';
 import '../import/import_ui.dart';
 import 'transaction_details_screen.dart';
+import 'tag_picker.dart';
+import 'tag_store.dart';
 import 'tx_tile.dart';
 
 class TransactionsScreen extends StatefulWidget {
@@ -17,22 +19,59 @@ class TransactionsScreen extends StatefulWidget {
   State<TransactionsScreen> createState() => _TransactionsScreenState();
 }
 
+/// One load of the Activity list: the rows to show, their tags and the tag
+/// counts used by the filter chips.
+class _TxView {
+  const _TxView({
+    required this.rows,
+    required this.tagsByCode,
+    required this.tags,
+    required this.total,
+  });
+
+  final List<TxRow> rows;
+  final Map<String, List<TagChip>> tagsByCode;
+  final List<TagItem> tags;
+  final int total;
+}
+
 class _TransactionsScreenState extends State<TransactionsScreen> {
   String _query = '';
   String? _cat; // active category filter
+  int? _tagId; // active tag filter (null = every tag)
   bool _selecting = false;
   final Set<String> _selected = {};
-  late Future<List<TxRow>> _future;
+  late Future<_TxView> _future;
 
   @override
   void initState() {
     super.initState();
-    _future = widget.db.all();
+    _future = _loadView();
   }
 
-  void _refresh() => setState(() {
-        _future = widget.db.all();
-      });
+  Future<_TxView> _loadView() async {
+    final rows = _tagId == null
+        ? await widget.db.all()
+        : await widget.db.transactionsWithTag(_tagId!);
+    final total = _tagId == null
+        ? rows.length
+        : await widget.db.all().then((all) => all.length);
+    final tagsByCode =
+        await widget.db.tagsByCode(rows.map((r) => r.code).toList());
+    final tags = await widget.db.tagsWithCounts();
+    return _TxView(
+      rows: rows,
+      tagsByCode: tagsByCode,
+      tags: tags,
+      total: total,
+    );
+  }
+
+  void _refresh() {
+    setState(() {
+      _future = _loadView();
+    });
+  }
 
   Future<void> _aiCategorize() async {
     final m = ScaffoldMessenger.of(context);
@@ -77,7 +116,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     setState(() {
       _selected.clear();
       _selecting = false;
-      _future = widget.db.all();
+      _future = _loadView();
     });
     messenger.showSnackBar(SnackBar(
       content: Text(skipped == 0
@@ -86,9 +125,29 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     ));
   }
 
-  Widget _selectionBar(List<TxRow> all) {
+  Future<void> _bulkTag() async {
+    if (_selected.isEmpty) return;
+    final changed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (ctx) => TagPickerSheet(
+        db: widget.db,
+        codes: _selected.toList(),
+        title: 'Tag ${_selected.length} transactions',
+      ),
+    );
+    if (!mounted) return;
+    _refresh();
+    if (changed == true) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Tags updated')));
+    }
+  }
+
+  Widget _selectionBar(List<TxRow> rows) {
     final cs = Theme.of(context).colorScheme;
-    final locked = all.where((r) => r.categoryLocked).length;
+    final locked = rows.where((r) => r.categoryLocked).length;
     return SafeArea(
       top: false,
       child: Container(
@@ -111,6 +170,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             onPressed: _selected.isEmpty ? null : _bulkCategorize,
             child: const Text('Categorize'),
           ),
+          TextButton(
+            onPressed: _selected.isEmpty ? null : _bulkTag,
+            child: const Text('Tag'),
+          ),
           IconButton(
             tooltip: 'Clear selection',
             icon: const Icon(Icons.close_rounded),
@@ -129,6 +192,35 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     if (diff == 0) return 'Today';
     if (diff == 1) return 'Yesterday';
     return DateFormat(d.year == now.year ? 'EEEE, d MMM' : 'd MMM y').format(d);
+  }
+
+  Widget _emptyState(_TxView view) {
+    if (view.total == 0) {
+      return EmptyState(
+        icon: Icons.receipt_long_rounded,
+        title: 'No transactions yet',
+        message: 'Import your M-Pesa messages to see every payment here.',
+        actionLabel: 'Import M-Pesa messages',
+        onAction: () async {
+          await runImport(context, widget.db);
+          _refresh();
+        },
+      );
+    }
+    return EmptyState(
+      icon: _tagId != null ? Icons.label_rounded : Icons.search_off_rounded,
+      title: _tagId != null ? 'Nothing with that tag' : 'Nothing found',
+      message: _tagId != null
+          ? 'Try another tag, or clear the filter to see every transaction.'
+          : 'Try a different search, category or tag.',
+      actionLabel: 'Clear filters',
+      onAction: () => setState(() {
+        _query = '';
+        _cat = null;
+        _tagId = null;
+        _future = _loadView();
+      }),
+    );
   }
 
   @override
@@ -202,38 +294,25 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         ),
       ),
       body: ContentWidth(
-        child: FutureBuilder<List<TxRow>>(
+        child: FutureBuilder<_TxView>(
           future: _future,
           builder: (context, snap) {
             if (snap.connectionState != ConnectionState.done) {
               return const Center(child: CircularProgressIndicator());
             }
             if (snap.hasError) return Center(child: Text('${snap.error}'));
-            final all = snap.data!;
-            if (all.isEmpty) {
-              return EmptyState(
-                icon: Icons.receipt_long_rounded,
-                title: 'No transactions yet',
-                message:
-                    'Import your M-Pesa messages to see every payment here.',
-                actionLabel: 'Import M-Pesa messages',
-                onAction: () async {
-                  await runImport(context, widget.db);
-                  _refresh();
-                },
-              );
-            }
+            final view = snap.data!;
 
             // Category chips ordered by how many transactions they hold.
             final counts = <String, int>{};
-            for (final r in all) {
+            for (final r in view.rows) {
               counts[r.category] = (counts[r.category] ?? 0) + 1;
             }
             final chips = counts.keys.toList()
               ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
             if (_cat != null && !counts.containsKey(_cat)) _cat = null;
 
-            final rows = all
+            final rows = view.rows
                 .where((r) =>
                     (_cat == null || r.category == _cat) &&
                     (_query.isEmpty ||
@@ -264,10 +343,27 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
                         label: const Text('All'),
-                        selected: _cat == null,
-                        onSelected: (_) => setState(() => _cat = null),
+                        selected: _cat == null && _tagId == null,
+                        onSelected: (_) => setState(() {
+                          _cat = null;
+                          _tagId = null;
+                          _future = _loadView();
+                        }),
                       ),
                     ),
+                    for (final t in view.tags)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          avatar: const Icon(Icons.label_rounded, size: 16),
+                          label: Text('#${t.name} · ${t.count}'),
+                          selected: _tagId == t.id,
+                          onSelected: (s) => setState(() {
+                            _tagId = s ? t.id : null;
+                            _future = _loadView();
+                          }),
+                        ),
+                      ),
                     for (final c in chips)
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
@@ -283,13 +379,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   ],
                 ),
               ),
-              if (_selecting) _selectionBar(all),
+              if (_selecting) _selectionBar(view.rows),
               Expanded(
                 child: rows.isEmpty
-                    ? const EmptyState(
-                        icon: Icons.search_off_rounded,
-                        title: 'Nothing found',
-                        message: 'Try a different search or category.')
+                    ? _emptyState(view)
                     : ListView.builder(
                         padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
                         itemCount: items.length,
@@ -308,9 +401,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                             );
                           }
                           final r = it as TxRow;
+                          final tags =
+                              view.tagsByCode[r.code] ?? const <TagChip>[];
                           if (_selecting) {
                             return TxTile(
                               row: r,
+                              tags: tags,
                               selected: _selected.contains(r.code),
                               onToggle: () => setState(() {
                                 if (!_selected.remove(r.code)) {
@@ -320,7 +416,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                               onTap: null,
                             );
                           }
-                          return TxTile(row: r, onTap: () => _open(r));
+                          return TxTile(
+                              row: r, tags: tags, onTap: () => _open(r));
                         },
                       ),
               ),

@@ -8,6 +8,8 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
 import '../categories/category_ui.dart';
+import 'tag_picker.dart';
+import 'tag_store.dart';
 
 /// Everything about one transaction, with category and bucket editing.
 /// Pops with `true` when the transaction was changed or deleted.
@@ -24,16 +26,47 @@ class TransactionDetailsScreen extends StatefulWidget {
 
 class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
   late TxRow _tx = widget.transaction;
+  List<TagChip> _tags = const [];
   bool _changed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTags();
+  }
+
+  Future<void> _loadTags() async {
+    final tags = await widget.db.tagsForTransaction(_tx.code);
+    if (mounted) setState(() => _tags = tags);
+  }
 
   Future<void> _reload() async {
     final fresh = await widget.db.transactionByCode(_tx.code);
+    final tags = await widget.db.tagsForTransaction(_tx.code);
     if (fresh != null && mounted) {
       setState(() {
         _tx = fresh;
+        _tags = tags;
         _changed = true;
       });
     }
+  }
+
+  Future<void> _editTags() async {
+    final changed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (ctx) => TagPickerSheet(
+        db: widget.db,
+        codes: [_tx.code],
+        title: 'Tags',
+      ),
+    );
+    if (!mounted) return;
+    final tags = await widget.db.tagsForTransaction(_tx.code);
+    if (mounted) setState(() => _tags = tags);
+    if (changed == true) _say('Tags updated');
   }
 
   void _say(String msg) => ScaffoldMessenger.of(context)
@@ -314,6 +347,39 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                           color: cs.onSurfaceVariant),
                     ),
                     _Row(
+                      icon: Icons.label_rounded,
+                      iconColor: cs.primary,
+                      label: 'Tags',
+                      value: _tags.isEmpty
+                          ? 'Add tags'
+                          : '${_tags.length} tag${_tags.length == 1 ? '' : 's'}',
+                      valueWidget: _tags.isEmpty
+                          ? null
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                    '${_tags.length} tag'
+                                    '${_tags.length == 1 ? '' : 's'}',
+                                    style: const TextStyle(
+                                        fontSize: 15.5,
+                                        fontWeight: FontWeight.w600)),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    for (final t in _tags)
+                                      TagChipView(tag: t, fontSize: 11),
+                                  ],
+                                ),
+                              ],
+                            ),
+                      onTap: _editTags,
+                      trailing: Icon(Icons.edit_outlined,
+                          size: 18, color: cs.outline),
+                    ),
+                    _Row(
                       icon: Icons.tag_rounded,
                       label: 'Transaction Code',
                       value: _tx.code,
@@ -403,6 +469,7 @@ class _Row extends StatelessWidget {
   final Color? iconColor;
   final String label, value;
   final Widget? trailing;
+  final Widget? valueWidget;
   final VoidCallback? onTap;
   final bool last;
   const _Row({
@@ -411,6 +478,7 @@ class _Row extends StatelessWidget {
     required this.value,
     this.iconColor,
     this.trailing,
+    this.valueWidget,
     this.onTap,
     this.last = false,
   });
@@ -435,9 +503,10 @@ class _Row extends StatelessWidget {
                         style: TextStyle(
                             fontSize: 12, color: cs.onSurfaceVariant)),
                     const SizedBox(height: 2),
-                    Text(value,
-                        style: const TextStyle(
-                            fontSize: 15.5, fontWeight: FontWeight.w600)),
+                    valueWidget ??
+                        Text(value,
+                            style: const TextStyle(
+                                fontSize: 15.5, fontWeight: FontWeight.w600)),
                   ]),
             ),
             if (trailing != null) trailing!,

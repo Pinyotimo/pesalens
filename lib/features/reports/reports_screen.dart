@@ -5,6 +5,7 @@ import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
+import '../charts/chart_card.dart';
 import '../fees/fees_screen.dart';
 import '../import/import_ui.dart';
 import 'report_service.dart';
@@ -61,6 +62,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final pct = (now - before) / before * 100;
     return '${pct >= 0 ? '▲' : '▼'} ${pct.abs().toStringAsFixed(0)}% spending vs previous';
   }
+
+  String _trendPeriodLabel() => switch (_period) {
+        ReportPeriod.daily => 'hour',
+        ReportPeriod.weekly => 'day',
+        ReportPeriod.monthly => 'day',
+        _ => 'month',
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -236,37 +244,72 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       ),
                     ))
                   else ...[
-                    stagger(const SectionHeader('Spending by category')),
-                    stagger(SoftCard(
-                      child: wide
+                    stagger(ChartCard(
+                      title: 'Spending by category',
+                      subtitle: 'Tap a slice or a row to inspect it',
+                      semanticsLabel: 'Spending by category, '
+                          'total ${ksh(s.expenses)}. '
+                          '${cats.map((e) => '${e.key} ${ksh(e.value)}').join('. ')}.',
+                      chart: wide
                           ? Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                  Expanded(child: donut),
-                                  const SizedBox(width: 24),
-                                  Expanded(child: legend),
-                                ])
+                                Expanded(child: donut),
+                                const SizedBox(width: 24),
+                                Expanded(child: legend),
+                              ],
+                            )
                           : Column(children: [
                               donut,
                               const SizedBox(height: 8),
-                              legend
+                              legend,
                             ]),
+                      columns: const ['Category', 'Amount', 'Share'],
+                      rows: [
+                        for (final e in cats)
+                          [
+                            e.key,
+                            ksh(e.value),
+                            '${(e.value / s.expenses * 100).toStringAsFixed(1)}%',
+                          ],
+                      ],
                     )),
-                    stagger(const SectionHeader('Spending trend')),
-                    stagger(SoftCard(
-                      padding: const EdgeInsets.fromLTRB(12, 20, 16, 12),
-                      child: SizedBox(
-                          height: 190, child: _trend(context, b.trend)),
+                    stagger(ChartCard(
+                      title: 'Spending trend',
+                      subtitle: 'Spending per ${_trendPeriodLabel()}',
+                      semanticsLabel: 'Spending trend. '
+                          '${b.trend.map((p) => '${p.label} ${ksh(p.spent)}').join('. ')}.',
+                      chart: SizedBox(
+                        height: 190,
+                        child: _trend(context, b.trend),
+                      ),
+                      columns: const ['Period', 'Spent'],
+                      rows: [
+                        for (final p in b.trend) [p.label, ksh(p.spent)],
+                      ],
                     )),
-                    stagger(const SectionHeader('Top payees')),
-                    stagger(SoftCard(
-                      padding: const EdgeInsets.symmetric(
-                          vertical: 8, horizontal: 12),
-                      child: Column(children: [
+                    stagger(ChartCard(
+                      title: 'Top payees',
+                      subtitle: 'Tap a row to inspect its share',
+                      semanticsLabel: 'Top payees. '
+                          '${s.topPayees.map((e) => '${e.key} ${ksh(e.value)}').join('. ')}.',
+                      chart: Column(
+                        children: [
+                          for (var k = 0; k < s.topPayees.length; k++)
+                            _payee(context, k, s.topPayees[k],
+                                s.topPayees.first.value),
+                        ],
+                      ),
+                      columns: const ['#', 'Payee', 'Amount', 'Share'],
+                      rows: [
                         for (var k = 0; k < s.topPayees.length; k++)
-                          _payee(context, k, s.topPayees[k],
-                              s.topPayees.first.value),
-                      ]),
+                          [
+                            '${k + 1}',
+                            s.topPayees[k].key,
+                            ksh(s.topPayees[k].value),
+                            '${(s.topPayees[k].value / s.expenses * 100).toStringAsFixed(1)}%',
+                          ],
+                      ],
                     )),
                   ],
                 ],

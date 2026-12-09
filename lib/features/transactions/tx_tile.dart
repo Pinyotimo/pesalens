@@ -5,6 +5,8 @@ import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
+import 'tag_picker.dart';
+import 'tag_store.dart';
 
 bool isIncome(TxRow r) => isInflowType(r.type);
 
@@ -13,6 +15,7 @@ class TxTile extends StatelessWidget {
   final TxRow row;
   final VoidCallback? onTap;
   final bool showDate;
+  final List<TagChip> tags;
 
   /// When set, the tile renders a checkbox and tapping toggles selection.
   final bool? selected;
@@ -23,6 +26,7 @@ class TxTile extends StatelessWidget {
     required this.row,
     this.onTap,
     this.showDate = false,
+    this.tags = const [],
     this.selected,
     this.onToggle,
   });
@@ -56,6 +60,24 @@ class TxTile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+            if (tags.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (var i = 0; i < tags.length && i < 3; i++)
+                    TagChipView(tag: tags[i], fontSize: 10.5),
+                  if (tags.length > 3)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 2),
+                      child: Text('+${tags.length - 3}',
+                          style: TextStyle(
+                              fontSize: 10.5, color: cs.onSurfaceVariant)),
+                    ),
+                ],
+              ),
+            ],
           ]),
         ),
         const SizedBox(width: 8),

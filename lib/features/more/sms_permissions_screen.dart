@@ -1,9 +1,13 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/widgets.dart';
 import '../../data/database.dart';
 import '../import/import_ui.dart';
+import '../import/statement_import.dart';
 
 /// SMS access status, the Play-compliant disclosure, re-import and the
 /// messages the parsers could not recognise.
@@ -45,6 +49,123 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
         _unparsed = widget.db.unparsedBodies();
       });
     }
+  }
+
+  /// Opens a CSV statement and imports it. PDF is not supported yet, so the
+  /// picker is restricted to .csv and the result is shown in a dialog.
+  Future<void> _importStatement() async {
+    if (_busy) return;
+
+    final List<PlatformFile>? files;
+    try {
+      files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['csv'],
+      );
+    } catch (e) {
+      _snack('Could not open the file picker: $e');
+      return;
+    }
+    if (!mounted) return;
+    if (files.isEmpty) return; // the user cancelled
+
+    final file = files.first;
+    List<int> bytes;
+    try {
+      bytes = await file.readAsBytes();
+    } catch (e) {
+      _snack('Could not read "${file.name}".');
+      return;
+    }
+
+    final csv =
+        utf8.decode(bytes, allowMalformed: true).replaceFirst('\uFEFF', '');
+
+    setState(() => _busy = true);
+    try {
+      final result = await StatementImporter(widget.db).importCsv(csv);
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _unparsed = widget.db.unparsedBodies();
+      });
+      await _showResult(result);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      await _showImportError(e, file.name);
+    }
+  }
+
+  Future<void> _showResult(StatementImportResult result) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Statement import'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Scanned: ${result.scanned} rows'),
+            const SizedBox(height: 8),
+            _resultLine(
+                Icons.add_circle_outline_rounded, 'Added', result.added),
+            _resultLine(
+                Icons.copy_all_rounded, 'Duplicates', result.duplicates),
+            if (result.skippedNotCompleted > 0)
+              _resultLine(Icons.block_rounded, 'Not completed',
+                  result.skippedNotCompleted),
+            _resultLine(
+                Icons.error_outline_rounded, 'Not recognised', result.unparsed),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _resultLine(IconData icon, String label, int value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          children: [
+            Icon(icon, size: 18),
+            const SizedBox(width: 8),
+            Expanded(child: Text(label)),
+            Text('$value', style: const TextStyle(fontWeight: FontWeight.w700)),
+          ],
+        ),
+      );
+
+  Future<void> _showImportError(Object error, String fileName) async {
+    final message = error is StatementFormatException
+        ? error.message
+        : 'Could not read "$fileName": $error';
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Could not import statement'),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   bool get _granted => _status == PermissionStatus.granted;
@@ -172,6 +293,41 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 12),
+            SoftCard(
+              onTap: _busy ? null : _importStatement,
+              child: Row(
+                children: [
+                  const Icon(Icons.upload_file_rounded),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Import statement (CSV)',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'CSV only — PDF statements are not supported yet.',
+                          style: TextStyle(
+                              fontSize: 12.5, color: cs.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_busy)
+                    const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else
+                    const Icon(Icons.chevron_right_rounded),
+                ],
+              ),
+            ),
             const SizedBox(height: 20),
             SectionHeader('Unparsed messages'),
             const SizedBox(height: 8),
@@ -185,7 +341,7 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
                 if (bodies.isEmpty) {
                   return const SoftCard(
                     child: Text(
-                      'None. Every M-Pesa and bank message was recognised.',
+                      'None. Every M-Pesa, bank and statement row was recognised.',
                       style: TextStyle(fontSize: 13),
                     ),
                   );
