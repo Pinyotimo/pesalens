@@ -59,6 +59,7 @@ export function createNseStore({
   file,
   fetchQuotes = defaultFetchQuotes,
   sourceUrl = process.env.NSE_SOURCE_URL,
+  sourceLabel,
   now = () => new Date(),
   log = console,
 }) {
@@ -72,10 +73,12 @@ export function createNseStore({
       if (!Array.isArray(quotes) || quotes.length === 0) {
         throw new Error('NSE feed returned no quotes');
       }
+      const baseSource = sourceLabel ?? (sourceUrl ? 'live' : 'sample');
+      const sandbox = quotes.some((quote) => quote?.sandbox === true);
       data = {
         quotes,
         updatedAt: now().toISOString(),
-        source: sourceUrl ? 'live' : 'sample',
+        source: sandbox ? `${baseSource}-sandbox` : baseSource,
       };
       await fs.mkdir(path.dirname(file), { recursive: true });
       const tmp = `${file}.tmp`;
@@ -99,6 +102,7 @@ export function createNseStore({
 export function nseRouter({
   store,
   apiKey,
+  allowAnon = false,
   rateLimit = { windowMs: 60_000, max: 30 },
   now = () => new Date(),
 }) {
@@ -136,12 +140,17 @@ export function nseRouter({
   };
 
   const guard = (req, res) => {
-    if (!apiKey) {
-      res.status(503).json({ error: 'NSE API key is not configured' });
-      return false;
-    }
-    if (!authorized(req)) {
-      res.status(401).json({ error: 'unauthorized' });
+    if (apiKey) {
+      if (!authorized(req)) {
+        res.status(401).json({ error: 'unauthorized' });
+        return false;
+      }
+    } else if (!allowAnon) {
+      res.status(503).json({
+        error:
+            'NSE API key is not configured. Set PROXY_API_KEY, or start with ' +
+            'NSE_ALLOW_ANON=1 for anonymous local access.',
+      });
       return false;
     }
     if (!allowed(req.ip)) {

@@ -1,52 +1,67 @@
 import express from "express";
-import Anthropic from "@anthropic-ai/sdk";
 import { fileURLToPath } from "node:url";
+import { loadEnv } from "./env.js";
+import { createMansaFetcher } from "./mansa.js";
+import { createMystocksFetcher } from "./mystocks.js";
 import { createNseStore, nseRouter, startNseScheduler } from "./nse.js";
+import { createAiRouter } from "./ai_providers.js";
+
+loadEnv();
 
 const app = express();
 app.use(express.json({ limit: "100kb" }));
+
+// Mansa takes priority when configured; MyStocks is the fallback provider.
+const provider = process.env.MANSA_API_KEY
+  ? { name: "mansa", fetch: createMansaFetcher() }
+  : process.env.MYSTOCKS_API_KEY
+    ? { name: "mystocks", fetch: createMystocksFetcher({ apiKey: process.env.MYSTOCKS_API_KEY }) }
+    : null;
+
 const nseStore = createNseStore({
   file: fileURLToPath(new URL("./nse-cache.json", import.meta.url)),
+  fetchQuotes: provider?.fetch,
+  sourceLabel: provider?.name,
 });
 await nseStore.load();
-
-let anthropic;
-function getClient() {
-  anthropic ??= new Anthropic(); // reads ANTHROPIC_API_KEY from env
-  return anthropic;
+// A cache from another source (e.g. sample data) must not be served once a provider exists,
+// and the scheduler only runs in market hours, so refresh once at startup.
+if (provider && nseStore.get()?.source !== provider.name) {
+  try {
+    await nseStore.refresh();
+  } catch (e) {
+    console.warn(`NSE startup refresh failed: ${e.message}`);
+  }
 }
 
-app.post("/categorize", async (req, res) => {
-  try {
-    const { payees, categories } = req.body;
-    if (!Array.isArray(payees) || !Array.isArray(categories) || payees.length > 60) {
-      return res.status(400).json({ error: "bad request" });
-    }
-    const msg = await getClient().messages.create({
-      model: "claude-haiku-5-5",
-      max_tokens: 2000,
-      system:
-        "You categorize Kenyan M-Pesa payee names. Reply with ONLY a JSON object " +
-        "mapping each payee string exactly as given to one category from the allowed list. " +
-        "Use 'Other' if unsure. Individual people's names -> 'Personal Transfers'. No prose, no code fences.",
-      messages: [
-        {
-          role: "user",
-          content: `Allowed categories: ${JSON.stringify(categories)}\nPayees: ${JSON.stringify(payees)}`,
-        },
-      ],
-    });
-    const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
-    res.json(JSON.parse(text.replace(/```json|```/g, "").trim()));
-  } catch (e) {
-    console.error(e);
-    res.status(500).json({ error: String(e.message || e) });
-  }
-});
+const aiRateLimitMax = Number.parseInt(process.env.AI_RATE_LIMIT_MAX ?? "", 10);
+app.use(
+  createAiRouter({
+    secret: process.env.AI_PROXY_SECRET,
+    provider: process.env.AI_PROVIDER ?? "anthropic",
+    rateLimit: {
+      windowMs: 60_000,
+      max:
+        Number.isFinite(aiRateLimitMax) && aiRateLimitMax > 0
+          ? aiRateLimitMax
+          : 20,
+    },
+  }),
+);
 
-app.use("/api", nseRouter({ store: nseStore, apiKey: process.env.PROXY_API_KEY }));
+if (!process.env.AI_PROXY_SECRET) {
+  console.warn("AI_PROXY_SECRET is not set: POST /categorize will return 503");
+}
+console.log(`AI proxy ready on :3000 (provider: ${process.env.AI_PROVIDER ?? "anthropic"})`);
+
+app.use("/api", nseRouter({
+  store: nseStore,
+  apiKey: process.env.PROXY_API_KEY,
+  allowAnon: process.env.NSE_ALLOW_ANON === '1',
+}));
 startNseScheduler({
   store: nseStore,
+  intervalMs: 15 * 60 * 1000, // Mansa free tier: 100 requests/day, data ~30 min fresh
   onRefresh: (d) => console.log(`NSE: ${d.quotes.length} tickers (${d.source})`),
 });
 
