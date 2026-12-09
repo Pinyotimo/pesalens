@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   drift: ^2.20.0
   sqlite3_flutter_libs: ^0.5.0
   path_provider: ^2.1.0
@@ -16,10 +18,16 @@ dependencies:
   flutter_sms_inbox: ^1.0.3
   permission_handler: ^11.3.0
   fl_chart: ^0.69.0
-  intl: ^0.19.0
+  intl: 0.20.3
   http: ^1.2.0
   shared_preferences: ^2.5.6
   share_plus: ^13.3.1
+  file_picker: ^13.6.0
+  local_auth: ^3.0.2
+  flutter_secure_storage: ^11.2.0
+  pdf: ^3.13.1
+  dynamic_color: ^1.9.0
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'format.dart';
+import 'styling.dart';
 import 'theme.dart';
 
 /// Centers content and caps its width on large screens.
@@ -20,10 +21,23 @@ class ContentWidth extends StatelessWidget {
 }
 
 /// Fades + slides its child in; [index] staggers siblings.
+///
+/// When [MediaQuery.disableAnimations] is on (reduce motion), the child is
+/// shown immediately with no fade or slide. Durations are 150-400 ms and the
+/// stagger is capped so long lists never keep content hidden for long.
 class FadeSlideIn extends StatefulWidget {
   final Widget child;
   final int index;
-  const FadeSlideIn({super.key, required this.child, this.index = 0});
+  final Duration duration;
+  final Offset beginOffset;
+
+  const FadeSlideIn({
+    super.key,
+    required this.child,
+    this.index = 0,
+    this.duration = AppMotion.enter,
+    this.beginOffset = const Offset(0, 0.08),
+  });
 
   @override
   State<FadeSlideIn> createState() => _FadeSlideInState();
@@ -31,52 +45,261 @@ class FadeSlideIn extends StatefulWidget {
 
 class _FadeSlideInState extends State<FadeSlideIn>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 550));
-  late final Animation<double> _a =
-      CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
-  Timer? _t;
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  );
+  late final Animation<double> _animation =
+      CurvedAnimation(parent: _controller, curve: AppMotion.easeOut);
+  Timer? _staggerTimer;
+  bool _reduced = false;
+  bool _started = false;
 
   @override
   void initState() {
     super.initState();
-    _t = Timer(Duration(milliseconds: 70 * math.min(widget.index, 8)), () {
-      if (mounted) _c.forward();
+    _schedule();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = AppMotion.reduced(context);
+    if (reduced == _reduced) {
+      if (!reduced &&
+          !_started &&
+          _staggerTimer == null &&
+          _controller.value == 0) {
+        _schedule();
+      }
+      return;
+    }
+    _reduced = reduced;
+    if (reduced) {
+      // Final state, no animation, pending stagger cancelled.
+      _controller.stop();
+      _controller.value = 1;
+      _staggerTimer?.cancel();
+      _staggerTimer = null;
+    } else if (!_started) {
+      _controller.value = 0;
+      _schedule();
+    } else {
+      // Motion was re-enabled while reduced: restart cleanly.
+      _controller.value = 0;
+      _started = false;
+      _schedule();
+    }
+    setState(() {});
+  }
+
+  void _schedule() {
+    if (_reduced) {
+      _controller.value = 1;
+      return;
+    }
+    _staggerTimer?.cancel();
+    _staggerTimer = Timer(AppMotion.staggerDelay(widget.index), () {
+      if (!mounted || _reduced) return;
+      _started = true;
+      _controller.forward();
     });
   }
 
   @override
+  void didUpdateWidget(FadeSlideIn oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _controller.duration = widget.duration;
+      if (!_started) _schedule();
+    }
+    if (oldWidget.index != widget.index && !_started) _schedule();
+  }
+
+  @override
   void dispose() {
-    _t?.cancel();
-    _c.dispose();
+    _staggerTimer?.cancel();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-        opacity: _a,
-        child: SlideTransition(
-          position:
-              Tween(begin: const Offset(0, 0.08), end: Offset.zero).animate(_a),
-          child: widget.child,
-        ),
-      );
+  Widget build(BuildContext context) {
+    if (_reduced) return widget.child;
+    return FadeTransition(
+      opacity: _animation,
+      child: SlideTransition(
+        position: Tween(
+          begin: widget.beginOffset,
+          end: Offset.zero,
+        ).animate(_animation),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// Counts to [value] over 150-400 ms and eases when [value] changes.
+///
+/// With reduced motion ([MediaQuery.disableAnimations]) the final value is
+/// shown immediately. Semantics expose the final value only, so screen
+/// readers do not hear every intermediate frame.
+class AnimatedCounter extends StatefulWidget {
+  final num value;
+  final String Function(num value)? formatter;
+  final String prefix;
+  final String suffix;
+  final TextStyle? style;
+  final Duration duration;
+
+  const AnimatedCounter({
+    super.key,
+    required this.value,
+    this.formatter,
+    this.prefix = '',
+    this.suffix = '',
+    this.style,
+    this.duration = AppMotion.enter,
+  });
+
+  @override
+  State<AnimatedCounter> createState() => _AnimatedCounterState();
+}
+
+class _AnimatedCounterState extends State<AnimatedCounter>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  );
+  late final Animation<double> _t =
+      Tween<double>(begin: 0, end: 1).animate(_controller);
+  double _from = 0;
+  double _to = 0;
+  bool _reduced = false;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _to = widget.value.toDouble();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncReducedMotion();
+  }
+
+  void _syncReducedMotion() {
+    final reduced = AppMotion.reduced(context);
+    if (reduced == _reduced) {
+      // First frame (or a dependency change before the first tick): start.
+      if (!reduced && !_started && _controller.value == 0) {
+        _controller.value = 0;
+        _from = 0;
+        _to = widget.value.toDouble();
+        _controller.forward(from: 0);
+        _started = true;
+      }
+      return;
+    }
+    _reduced = reduced;
+    if (reduced) {
+      _controller.stop();
+      _controller.value = 1;
+      _started = true;
+    } else if (!_started) {
+      _controller.value = 0;
+      _from = 0;
+      _to = widget.value.toDouble();
+      _controller.forward(from: 0);
+      _started = true;
+    } else {
+      // Motion was re-enabled: continue from the current displayed value.
+      final current = _current;
+      _controller.value = 0;
+      _from = current;
+      _to = widget.value.toDouble();
+      _controller.forward(from: 0);
+      _started = true;
+    }
+    setState(() {});
+  }
+
+  double get _current => _from + (_to - _from) * _controller.value;
+
+  void _goTo(double target) {
+    if (_reduced) {
+      _from = _to = target;
+      _controller.value = 1;
+      return;
+    }
+    final current = _current;
+    if ((target - current).abs() < 0.5) {
+      _from = _to = target;
+      _controller.value = 1;
+      return;
+    }
+    _from = current;
+    _to = target;
+    _controller.forward(from: 0);
+    _started = true;
+  }
+
+  @override
+  void didUpdateWidget(AnimatedCounter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value) _goTo(widget.value.toDouble());
+    if (oldWidget.duration != widget.duration) {
+      _controller.duration = widget.duration;
+    }
+  }
+
+  String _text(double value) =>
+      '${widget.prefix}${widget.formatter?.call(value) ?? money(value)}${widget.suffix}';
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _t,
+      builder: (context, _) {
+        final shown = _reduced ? widget.value.toDouble() : _current;
+        return Semantics(
+          label: _text(widget.value.toDouble()),
+          child: ExcludeSemantics(
+            child: Text(_text(shown), style: widget.style),
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// Counts up to [value] and animates smoothly whenever it changes.
+///
+/// Uses [AnimatedCounter] with KSh formatting and the app's standard duration.
 class AnimatedMoney extends StatelessWidget {
   final double value;
   final TextStyle? style;
   final String prefix;
-  const AnimatedMoney(
-      {super.key, required this.value, this.style, this.prefix = 'KSh '});
+  final Duration duration;
+
+  const AnimatedMoney({
+    super.key,
+    required this.value,
+    this.style,
+    this.prefix = 'KSh ',
+    this.duration = AppMotion.enter,
+  });
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: value),
-        duration: const Duration(milliseconds: 900),
-        curve: Curves.easeOutCubic,
-        builder: (_, v, __) => Text('$prefix${money(v)}', style: style),
+  Widget build(BuildContext context) => AnimatedCounter(
+        value: value,
+        prefix: prefix,
+        style: style,
+        duration: duration,
+        formatter: (v) => money(v),
       );
 }
 
@@ -88,19 +311,20 @@ class SoftCard extends StatelessWidget {
   const SoftCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(16),
+    this.padding = AppSpacing.card,
     this.onTap,
     this.color,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     return Material(
       color: color ?? cs.surfaceContainer,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.35)),
+        borderRadius: AppRadius.card,
+        side: AppCard.border(theme),
       ),
       clipBehavior: Clip.antiAlias,
       child:
@@ -109,7 +333,8 @@ class SoftCard extends StatelessWidget {
   }
 }
 
-/// Gradient card with decorative shapes. Children should use white text.
+/// Gradient card with decorative shapes. Children should use the scheme's
+/// on-colour (for example white in the default theme).
 class HeroCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -119,40 +344,49 @@ class HeroCard extends StatelessWidget {
       this.padding = const EdgeInsets.all(20)});
 
   @override
-  Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(
-          gradient: AppColors.hero(context),
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.brand.withValues(alpha: 0.28),
-              blurRadius: 28,
-              offset: const Offset(0, 14),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: CustomPaint(
-            painter: HeroPainter(),
-            child: Padding(
-              padding: padding,
-              child: DefaultTextStyle.merge(
-                style: const TextStyle(color: Colors.white),
-                child: IconTheme.merge(
-                    data: const IconThemeData(color: Colors.white),
-                    child: child),
-              ),
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: AppColors.hero(context),
+        borderRadius: BorderRadius.circular(AppRadius.xxl),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.brand.withValues(alpha: 0.28),
+            blurRadius: 28,
+            offset: const Offset(0, 14),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.xxl),
+        child: CustomPaint(
+          painter: HeroPainter(overlayColor: cs.onPrimary),
+          child: Padding(
+            padding: padding,
+            child: DefaultTextStyle.merge(
+              style: TextStyle(color: cs.onPrimary),
+              child: IconTheme.merge(
+                  data: IconThemeData(color: cs.onPrimary), child: child),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class HeroPainter extends CustomPainter {
+  /// Colour of the decorative highlights. Defaults to white for direct use
+  /// outside a [HeroCard]; [HeroCard] passes the scheme's on-colour.
+  final Color? overlayColor;
+
+  const HeroPainter({this.overlayColor});
+
   @override
   void paint(Canvas canvas, Size s) {
-    final p = Paint()..color = Colors.white.withValues(alpha: 0.08);
+    final overlay = overlayColor ?? const Color(0xFFFFFFFF);
+    final p = Paint()..color = overlay.withValues(alpha: 0.08);
     canvas.drawCircle(
         Offset(s.width * 0.92, s.height * 0.05), s.shortestSide * 0.55, p);
     canvas.drawCircle(
@@ -160,7 +394,7 @@ class HeroPainter extends CustomPainter {
     canvas.drawCircle(
         Offset(s.width * 0.05, s.height * 1.05),
         s.shortestSide * 0.32,
-        Paint()..color = Colors.white.withValues(alpha: 0.05));
+        Paint()..color = overlay.withValues(alpha: 0.05));
     final wave = Path()
       ..moveTo(0, s.height * 0.78)
       ..quadraticBezierTo(
@@ -170,8 +404,7 @@ class HeroPainter extends CustomPainter {
       ..lineTo(s.width, s.height)
       ..lineTo(0, s.height)
       ..close();
-    canvas.drawPath(
-        wave, Paint()..color = Colors.white.withValues(alpha: 0.05));
+    canvas.drawPath(wave, Paint()..color = overlay.withValues(alpha: 0.05));
   }
 
   @override
@@ -197,13 +430,17 @@ class SectionHeader extends StatelessWidget {
       );
 }
 
-/// Illustrated empty state.
+/// Illustrated empty state with an optional action.
+///
+/// The icon animation is 240 ms and is skipped entirely when animations are
+/// disabled. The action button meets the 48 dp touch-target minimum.
 class EmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
   final String message;
   final String? actionLabel;
   final VoidCallback? onAction;
+
   const EmptyState({
     super.key,
     required this.icon,
@@ -216,60 +453,80 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 900),
-          curve: Curves.elasticOut,
-          builder: (_, v, child) => Transform.scale(scale: v, child: child),
-          child: SizedBox(
-            width: 128,
-            height: 128,
-            child: Stack(alignment: Alignment.center, children: [
-              Container(
-                  decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: cs.primary.withValues(alpha: 0.08))),
-              Container(
-                  width: 96,
-                  height: 96,
-                  decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: cs.primary.withValues(alpha: 0.14))),
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: AppColors.hero(context),
-                  boxShadow: [
-                    BoxShadow(
-                        color: AppColors.brand.withValues(alpha: 0.35),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6)),
-                  ],
-                ),
-                child: Icon(icon, color: Colors.white, size: 30),
-              ),
-            ]),
+    final reduced = AppMotion.reduced(context);
+    final badge = Stack(
+      alignment: Alignment.center,
+      children: [
+        Container(
+          width: 128,
+          height: 128,
+          decoration: BoxDecoration(
+            color: cs.primary.withValues(alpha: 0.08),
+            shape: BoxShape.circle,
           ),
         ),
-        const SizedBox(height: 20),
-        Text(title,
-            style: Theme.of(context).textTheme.titleMedium,
-            textAlign: TextAlign.center),
-        const SizedBox(height: 6),
-        Text(message,
-            textAlign: TextAlign.center,
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
-                ?.copyWith(color: cs.onSurfaceVariant)),
+        Container(
+          width: 96,
+          height: 96,
+          decoration: BoxDecoration(
+            color: cs.primary.withValues(alpha: 0.14),
+            shape: BoxShape.circle,
+          ),
+        ),
+        Container(
+          width: 64,
+          height: 64,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: AppColors.hero(context),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.brand.withValues(alpha: 0.35),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Icon(icon, color: cs.onPrimary, size: 30),
+        ),
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.xxxl),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (reduced)
+          badge
+        else
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: AppMotion.enter,
+            curve: Curves.easeOutBack,
+            builder: (_, v, child) => Transform.scale(scale: v, child: child),
+            child: badge,
+          ),
+        const SizedBox(height: AppSpacing.lg),
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleMedium,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: Theme.of(context)
+              .textTheme
+              .bodyMedium
+              ?.copyWith(color: cs.onSurfaceVariant),
+        ),
         if (actionLabel != null) ...[
-          const SizedBox(height: 20),
-          FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+          const SizedBox(height: AppSpacing.lg),
+          FilledButton(
+            style: AppTouch.button,
+            onPressed: onAction,
+            child: Text(actionLabel!),
+          ),
         ],
       ]),
     );
@@ -277,28 +534,39 @@ class EmptyState extends StatelessWidget {
 }
 
 /// Rounded progress bar that animates to [value] (0..1).
+///
+/// Reduced motion shows the final value immediately.
 class AnimatedBar extends StatelessWidget {
   final double value;
   final Color color;
   final double height;
   final Color? track;
+  final Duration duration;
+
   const AnimatedBar(
       {super.key,
       required this.value,
       required this.color,
       this.height = 8,
-      this.track});
+      this.track,
+      this.duration = AppMotion.enter});
 
   @override
   Widget build(BuildContext context) {
     final bg = track ?? Theme.of(context).colorScheme.surfaceContainerHighest;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(height),
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: value.clamp(0.0, 1.0)),
-        duration: const Duration(milliseconds: 800),
-        curve: Curves.easeOutCubic,
-        builder: (_, v, __) => Stack(children: [
+    final target = value.clamp(0.0, 1.0);
+    if (AppMotion.reduced(context)) return _bar(bg, target);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: target),
+      duration: AppMotion.duration(context, duration),
+      curve: AppMotion.easeOut,
+      builder: (_, v, __) => _bar(bg, v),
+    );
+  }
+
+  Widget _bar(Color bg, double v) => ClipRRect(
+        borderRadius: BorderRadius.circular(height),
+        child: Stack(children: [
           Container(height: height, color: bg),
           FractionallySizedBox(
             widthFactor: v,
@@ -312,12 +580,12 @@ class AnimatedBar extends StatelessWidget {
             ),
           ),
         ]),
-      ),
-    );
-  }
+      );
 }
 
 /// Circular progress ring with a centre widget.
+///
+/// Reduced motion shows the final fraction immediately.
 class RingGauge extends StatelessWidget {
   final double value; // 0..1 (clamped)
   final Color color;
@@ -325,6 +593,8 @@ class RingGauge extends StatelessWidget {
   final double size;
   final double stroke;
   final Widget? child;
+  final Duration duration;
+
   const RingGauge({
     super.key,
     required this.value,
@@ -333,25 +603,38 @@ class RingGauge extends StatelessWidget {
     this.size = 96,
     this.stroke = 10,
     this.child,
+    this.duration = AppMotion.moderate,
   });
 
   @override
-  Widget build(BuildContext context) => SizedBox(
+  Widget build(BuildContext context) {
+    final target = value.clamp(0.0, 1.0);
+    if (AppMotion.reduced(context)) {
+      return SizedBox(
         width: size,
         height: size,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: value.clamp(0.0, 1.0)),
-          duration: const Duration(milliseconds: 1000),
-          curve: Curves.easeOutCubic,
-          builder: (_, v, __) => CustomPaint(
-            painter: _RingPainter(
-                v,
-                color,
-                track ?? Theme.of(context).colorScheme.surfaceContainerHighest,
-                stroke),
-            child: Center(child: child),
-          ),
-        ),
+        child: _gauge(context, target),
+      );
+    }
+    return SizedBox(
+      width: size,
+      height: size,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: target),
+        duration: AppMotion.duration(context, duration),
+        curve: AppMotion.easeOut,
+        builder: (_, v, __) => _gauge(context, v),
+      ),
+    );
+  }
+
+  Widget _gauge(BuildContext context, double v) => CustomPaint(
+        painter: _RingPainter(
+            v,
+            color,
+            track ?? Theme.of(context).colorScheme.surfaceContainerHighest,
+            stroke),
+        child: Center(child: child),
       );
 }
 
@@ -401,6 +684,436 @@ class IconBadge extends StatelessWidget {
       );
 }
 
+/// Animated shine sweep over [child], e.g. a loading placeholder.
+///
+/// The sweep loops in 400 ms and is static (just [child]) when animations are
+/// disabled. [child] should have a bounded size.
+class Shimmer extends StatefulWidget {
+  final Widget child;
+  final double sweep;
+  final Duration duration;
+
+  const Shimmer({
+    super.key,
+    required this.child,
+    this.sweep = 0.6,
+    this.duration = AppMotion.shimmer,
+  });
+
+  @override
+  State<Shimmer> createState() => _ShimmerState();
+}
+
+class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  );
+  late final Animation<double> _t = Tween<double>(begin: 0, end: 1).animate(
+    CurvedAnimation(parent: _controller, curve: Curves.linear),
+  );
+  bool _reduced = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.repeat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = AppMotion.reduced(context);
+    if (reduced == _reduced) return;
+    _reduced = reduced;
+    if (reduced) {
+      _controller.stop();
+    } else {
+      _controller.repeat();
+    }
+    setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(Shimmer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _controller.duration = widget.duration;
+      if (!_reduced) _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_reduced) return widget.child;
+    final overlay = Theme.of(context).colorScheme.onSurface;
+    return Stack(
+      children: [
+        widget.child,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _t,
+              builder: (context, _) => CustomPaint(
+                painter: _ShimmerPainter(_t.value, overlay, widget.sweep),
+                child: const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ShimmerPainter extends CustomPainter {
+  final double t;
+  final Color overlay;
+  final double sweep;
+
+  _ShimmerPainter(this.t, this.overlay, this.sweep);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty || t <= 0 || t >= 1) return;
+    final band = size.width * sweep;
+    final start = -band + (size.width + band * 2) * t;
+    final gradient = LinearGradient(
+      colors: [
+        overlay.withValues(alpha: 0),
+        overlay.withValues(alpha: 0.45),
+        overlay.withValues(alpha: 0),
+      ],
+      begin: Alignment.centerLeft,
+      end: Alignment.centerRight,
+    );
+    canvas.save();
+    canvas.translate(start, 0);
+    final rect = Rect.fromLTWH(0, 0, band, size.height);
+    final paint = Paint()..shader = gradient.createShader(rect);
+    canvas.drawRect(rect, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _ShimmerPainter old) =>
+      old.t != t || old.overlay != overlay || old.sweep != sweep;
+}
+
+/// A single rounded placeholder bar. Set [shimmer] false for a static block
+/// (reduced motion or purely decorative placeholders).
+class SkeletonBox extends StatelessWidget {
+  final double? width;
+  final double height;
+  final double borderRadius;
+  final bool shimmer;
+
+  const SkeletonBox({
+    super.key,
+    this.width,
+    this.height = 16,
+    this.borderRadius = AppRadius.sm,
+    this.shimmer = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final base = Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(borderRadius),
+      ),
+    );
+    return shimmer ? Shimmer(child: base) : base;
+  }
+}
+
+/// Column of shimmer placeholders, e.g. while a list loads.
+class SkeletonList extends StatelessWidget {
+  final int rows;
+  final double height;
+  final double horizontalPadding;
+  final double itemSpacing;
+  final double? width;
+
+  const SkeletonList({
+    super.key,
+    this.rows = 4,
+    this.height = 18,
+    this.horizontalPadding = AppSpacing.lg,
+    this.itemSpacing = AppSpacing.md,
+    this.width,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < rows; i++) ...[
+            if (i > 0) SizedBox(height: itemSpacing),
+            SkeletonBox(width: width, height: height),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Full-panel loading state with a short message. Pass [child] for custom
+/// content (a spinner variant, a chart skeleton, etc.).
+class LoadingState extends StatelessWidget {
+  final String message;
+  final Widget? child;
+
+  const LoadingState({
+    super.key,
+    this.message = 'Loading…',
+    this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.xxl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            child ??
+                const SizedBox(
+                  width: 32,
+                  height: 32,
+                  child: CircularProgressIndicator(strokeWidth: 3),
+                ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Error state with a single clear next action (usually retry). The action
+/// button meets the 48 dp touch-target minimum.
+class ErrorState extends StatelessWidget {
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final String? detail;
+  final IconData icon;
+
+  const ErrorState({
+    super.key,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+    this.detail,
+    this.icon = Icons.error_outline,
+  });
+
+  /// Convenience constructor for the common "try again" case.
+  static ErrorState retry({
+    Key? key,
+    required String message,
+    required VoidCallback onRetry,
+    String label = 'Try again',
+  }) =>
+      ErrorState(
+        key: key,
+        message: message,
+        actionLabel: label,
+        onAction: onRetry,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final hasAction = actionLabel != null && onAction != null;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.xxl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 96,
+              height: 96,
+              decoration: BoxDecoration(
+                color: cs.errorContainer,
+                borderRadius: BorderRadius.circular(AppRadius.xxl),
+              ),
+              child: Icon(icon, size: 40, color: cs.onErrorContainer),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            if (detail != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                detail!,
+                textAlign: TextAlign.center,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: cs.onSurfaceVariant),
+              ),
+            ],
+            if (hasAction) ...[
+              const SizedBox(height: AppSpacing.lg),
+              FilledButton(
+                style: AppTouch.button,
+                onPressed: onAction,
+                child: Text(actionLabel!),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A list whose rows fade/slide in with a stagger, built on [FadeSlideIn].
+class StaggeredListView extends StatelessWidget {
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+  final EdgeInsets? padding;
+  final bool shrinkWrap;
+  final ScrollPhysics? physics;
+  final Duration duration;
+
+  const StaggeredListView({
+    super.key,
+    required this.itemCount,
+    required this.itemBuilder,
+    this.padding,
+    this.shrinkWrap = false,
+    this.physics,
+    this.duration = AppMotion.enter,
+  });
+
+  @override
+  Widget build(BuildContext context) => ListView.builder(
+        padding: padding,
+        shrinkWrap: shrinkWrap,
+        physics: physics,
+        itemCount: itemCount,
+        itemBuilder: (context, index) => FadeSlideIn(
+          index: index,
+          duration: duration,
+          child: itemBuilder(context, index),
+        ),
+      );
+}
+
+/// A column whose children fade/slide in with a stagger (fixed-height layouts).
+class StaggeredColumn extends StatelessWidget {
+  final List<Widget> children;
+  final MainAxisSize mainAxisSize;
+  final CrossAxisAlignment crossAxisAlignment;
+  final Duration duration;
+
+  const StaggeredColumn({
+    super.key,
+    required this.children,
+    this.mainAxisSize = MainAxisSize.max,
+    this.crossAxisAlignment = CrossAxisAlignment.start,
+    this.duration = AppMotion.enter,
+  });
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: mainAxisSize,
+        crossAxisAlignment: crossAxisAlignment,
+        children: [
+          for (var i = 0; i < children.length; i++)
+            FadeSlideIn(
+              index: i,
+              duration: duration,
+              child: children[i],
+            ),
+        ],
+      );
+}
+
+/// Pull-to-refresh wrapper using the theme's primary colour for the indicator.
+///
+/// The [child] must be scrollable (e.g. a ListView/CustomScrollView) for the
+/// gesture to work.
+class PullToRefresh extends StatelessWidget {
+  final Future<void> Function() onRefresh;
+  final Widget child;
+  final double displacement;
+  final Color? color;
+
+  const PullToRefresh({
+    super.key,
+    required this.onRefresh,
+    required this.child,
+    this.displacement = 48,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+        onRefresh: onRefresh,
+        displacement: displacement,
+        color: color ?? Theme.of(context).colorScheme.primary,
+        child: child,
+      );
+}
+
+/// Runs [action] and reports failures in a snackbar (with a retry action)
+/// instead of letting a refresh failure surface as an unhandled error.
+Future<void> runRefresh(
+  BuildContext context,
+  Future<void> Function() action, {
+  String message = 'Could not refresh. Please try again.',
+}) async {
+  try {
+    await action();
+  } catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: SnackBarAction(
+          label: 'Retry',
+          onPressed: () => runRefresh(context, action, message: message),
+        ),
+      ),
+    );
+  }
+}
+
 Future<bool> confirm(BuildContext context,
     {required String title,
     required String message,
@@ -434,29 +1147,41 @@ class HeroStat extends StatelessWidget {
       required this.value});
 
   @override
-  Widget build(BuildContext context) => Row(children: [
-        Container(
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
-              shape: BoxShape.circle),
-          child: Icon(icon, size: 16),
+  Widget build(BuildContext context) {
+    final onPrimary = Theme.of(context).colorScheme.onPrimary;
+    return Row(children: [
+      Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: onPrimary.withValues(alpha: 0.18),
+          shape: BoxShape.circle,
         ),
-        const SizedBox(width: 8),
-        Expanded(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label,
-                style: TextStyle(
-                    fontSize: 11, color: Colors.white.withValues(alpha: 0.8))),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(ksh(value),
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700, fontSize: 14)),
+        child: Icon(icon, size: 16, color: onPrimary),
+      ),
+      const SizedBox(width: AppSpacing.sm),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              color: onPrimary.withValues(alpha: 0.8),
             ),
-          ]),
-        ),
-      ]);
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              ksh(value),
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+                color: onPrimary,
+              ),
+            ),
+          ),
+        ]),
+      ),
+    ]);
+  }
 }
