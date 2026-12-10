@@ -6,6 +6,7 @@ import 'package:mpesa_planner/data/database.dart';
 import 'package:mpesa_planner/features/charts/chart_data.dart';
 import 'package:mpesa_planner/features/reports/reports_screen.dart';
 import 'package:mpesa_planner/features/charts/chart_range.dart';
+import 'package:mpesa_planner/features/charts/chart_range_selector.dart';
 import 'package:mpesa_planner/features/charts/donut_chart.dart';
 import 'package:mpesa_planner/features/charts/holdings_chart.dart';
 import 'package:mpesa_planner/features/charts/income_expense_bars.dart';
@@ -281,6 +282,39 @@ void main() {
     });
   });
 
+  group('chart range selector', () {
+    testWidgets('custom range applies the picked start and end',
+        (tester) async {
+      ChartRangeWindow? picked;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: ChartRangeBar(
+            value: ChartRange.week,
+            customStart: DateTime(2026, 1, 10),
+            customEnd: DateTime(2026, 1, 20),
+            onChanged: (window) => picked = window,
+          ),
+        ),
+      ));
+      await tester.tap(find.text('Custom'));
+      await tester.pumpAndSettle();
+
+      // First picker: keep its initial start date.
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      // Second picker: keep its initial end date.
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(picked, isNotNull);
+      expect(picked!.kind, ChartRange.custom);
+      expect(picked!.start, DateTime(2026, 1, 10));
+      expect(picked!.end, DateTime(2026, 1, 21)); // exclusive
+      expect(picked!.dayCount, 11);
+      expect(picked!.label, '10 Jan 2026 – 20 Jan 2026');
+    });
+  });
+
   group('reports integration', () {
     testWidgets('reports wraps each chart in a card with a data table',
         (tester) async {
@@ -335,6 +369,8 @@ void main() {
       )));
       expect(find.text('Spending trend'), findsOneWidget);
       expect(find.text('Data table'), findsOneWidget);
+      expect(find.text('Daily spend'), findsOneWidget);
+      expect(find.text('Budget limit'), findsOneWidget);
 
       // Let the count-up animation finish before swapping the chart for the
       // table, otherwise its ticker is disposed mid-flight.

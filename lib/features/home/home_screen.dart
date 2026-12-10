@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/categories.dart';
 import '../../core/format.dart';
+import '../../core/localization.dart';
 import '../../core/profile.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
+import '../transactions/tag_store.dart';
 import '../import/import_ui.dart';
 import '../reports/report_service.dart';
 import '../transactions/transaction_details_screen.dart';
@@ -20,8 +22,9 @@ class _HomeData {
   final double netWorth;
   final bool hasAssets;
   final List<TxRow> recent;
+  final Map<String, List<TagChip>> tagsByCode;
   _HomeData(this.balance, this.balanceHistory, this.month, this.budgets,
-      this.netWorth, this.hasAssets, this.recent);
+      this.netWorth, this.hasAssets, this.recent, this.tagsByCode);
 }
 
 /// A deterministic, on-device summary of the current month. No network or LLM
@@ -39,13 +42,15 @@ class DashboardInsight {
     this.alert = false,
   });
 
-  static DashboardInsight local({
+  static DashboardInsight local(
+    BuildContext context, {
     required double spent,
     required double budgetedSpent,
     required double budget,
     required Map<String, double> byCategory,
     required double fees,
   }) {
+    final s = AppStrings.of(context);
     final top = byCategory.isEmpty
         ? null
         : byCategory.entries.reduce((a, b) => a.value >= b.value ? a : b);
@@ -54,18 +59,22 @@ class DashboardInsight {
     if (budget > 0 && budgetedSpent >= budget) {
       return DashboardInsight(
         icon: Icons.warning_rounded,
-        title: "You're over budget",
-        detail:
-            '${ksh(budgetedSpent - budget)} over your ${ksh(budget)} budget.',
+        title: s.t('home.insight.overBudgetTitle'),
+        detail: s.f('home.insight.overBudgetDetail', {
+          'over': ksh(budgetedSpent - budget),
+          'budget': ksh(budget),
+        }),
         alert: true,
       );
     }
     if (budget > 0 && budgetedSpent / budget >= 0.8) {
       return DashboardInsight(
         icon: Icons.savings_outlined,
-        title: 'Almost at your budget',
-        detail:
-            '${ksh(budget - budgetedSpent)} left before you reach ${ksh(budget)}.',
+        title: s.t('home.insight.almostTitle'),
+        detail: s.f('home.insight.almostDetail', {
+          'left': ksh(budget - budgetedSpent),
+          'budget': ksh(budget),
+        }),
       );
     }
     if (budget > 0 &&
@@ -73,39 +82,45 @@ class DashboardInsight {
         unbudgetedPositive >= spent * 0.5) {
       return DashboardInsight(
         icon: Icons.tune_rounded,
-        title: 'A lot is not budgeted',
-        detail: '${ksh(unbudgetedPositive)} of this month’s ${ksh(spent)} '
-            'spending has no category limit.',
+        title: s.t('home.insight.aLotTitle'),
+        detail: s.f('home.insight.aLotDetail', {
+          'unbudgeted': ksh(unbudgetedPositive),
+          'spent': ksh(spent),
+        }),
       );
     }
     if (top != null && spent > 0 && top.value / spent >= 0.4) {
       final share = top.value / spent * 100;
       return DashboardInsight(
         icon: categoryIcon(top.key),
-        title: 'Biggest category: ${top.key}',
-        detail:
-            '${ksh(top.value)} · ${share.round()}% of this month’s spending.',
+        title: s.f('home.insight.biggestTitle', {'category': top.key}),
+        detail: s.f('home.insight.biggestDetail', {
+          'value': ksh(top.value),
+          'share': share.round().toString(),
+        }),
       );
     }
     if (fees > 0) {
       return DashboardInsight(
         icon: Icons.receipt_long_rounded,
-        title: 'Fees add up',
-        detail: 'You paid ${ksh(fees)} in M-Pesa charges this month.',
+        title: s.t('home.insight.feesTitle'),
+        detail: s.f('home.insight.feesDetail', {'fees': ksh(fees)}),
       );
     }
     if (spent == 0) {
-      return const DashboardInsight(
+      return DashboardInsight(
         icon: Icons.spa_rounded,
-        title: 'A clean slate',
-        detail: 'No expenses recorded this month yet.',
+        title: s.t('home.insight.cleanTitle'),
+        detail: s.t('home.insight.cleanDetail'),
       );
     }
     return DashboardInsight(
       icon: Icons.trending_up_rounded,
-      title: 'Steady month',
-      detail: 'Top category is ${top?.key ?? 'other'} at '
-          '${ksh(top?.value ?? 0)}.',
+      title: s.t('home.insight.steadyTitle'),
+      detail: s.f('home.insight.steadyDetail', {
+        'category': top?.key ?? 'other',
+        'value': ksh(top?.value ?? 0),
+      }),
     );
   }
 }
@@ -138,6 +153,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final month = await db.between(
         r.start, r.end.subtract(const Duration(milliseconds: 1)));
     final recent = await db.recent(30);
+    final tags = await db.tagsByCode(recent.map((t) => t.code).toList());
     final assets = await db.assetList();
     final bal = await db.latestBalance();
     var net = bal?.balance ?? 0;
@@ -151,7 +167,7 @@ class _HomeScreenState extends State<HomeScreen> {
         .reversed
         .toList();
     return _HomeData(bal, hist, summarize(month), await db.budgetMap(), net,
-        assets.isNotEmpty || bal != null, recent.take(5).toList());
+        assets.isNotEmpty || bal != null, recent.take(5).toList(), tags);
   }
 
   Future<void> _import() async {
@@ -186,6 +202,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final s = AppStrings.of(context);
     return Scaffold(
       body: SafeArea(
         child: ContentWidth(
@@ -195,7 +212,12 @@ class _HomeScreenState extends State<HomeScreen> {
               if (snap.connectionState != ConnectionState.done) {
                 return const Center(child: CircularProgressIndicator());
               }
-              if (snap.hasError) return Center(child: Text('${snap.error}'));
+              if (snap.hasError) {
+                return ScreenError(
+                  message: s.t('home.loadError'),
+                  onRetry: () => setState(() => _future = _load()),
+                );
+              }
               final d = snap.data!;
               return LayoutBuilder(builder: (context, c) {
                 final wide = c.maxWidth >= Breakpoints.compact;
@@ -227,26 +249,25 @@ class _HomeScreenState extends State<HomeScreen> {
                               size: 40,
                             ),
                             const SizedBox(width: 12),
-                            const Expanded(
+                            Expanded(
                               child: Text(
-                                'Reports: daily to annual, top payees and fees',
+                                s.t('home.reports'),
                               ),
                             ),
                             const Icon(Icons.chevron_right_rounded, size: 20),
                           ],
                         ),
                       )),
-                      stagger(SectionHeader('Recent activity',
-                          action: d.recent.isEmpty ? null : 'See all',
+                      stagger(SectionHeader(s.t('home.recent'),
+                          action: d.recent.isEmpty ? null : s.t('home.seeAll'),
                           onAction: () => widget.onGoTo(1))),
                       stagger(d.recent.isEmpty
                           ? SoftCard(
                               child: EmptyState(
                                 icon: Icons.receipt_long_rounded,
-                                title: 'No transactions yet',
-                                message:
-                                    'Import your M-Pesa messages to get started.',
-                                actionLabel: 'Import messages',
+                                title: s.t('home.noTransactions'),
+                                message: s.t('home.noTransactionsBody'),
+                                actionLabel: s.t('home.importAction'),
                                 onAction: _import,
                               ),
                             )
@@ -263,6 +284,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                   TxTile(
                                       row: d.recent[k],
                                       showDate: true,
+                                      tags: d.tagsByCode[d.recent[k].code] ??
+                                          const [],
                                       onTap: () => _openTx(d.recent[k])),
                                 ],
                               ]),
@@ -280,6 +303,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _header(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final s = AppStrings.of(context);
     return ListenableBuilder(
       listenable: widget.profile,
       builder: (_, __) {
@@ -299,24 +323,24 @@ class _HomeScreenState extends State<HomeScreen> {
           Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(greeting(),
+              Text(s.greeting,
                   style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
               Text(
                   name == null
-                      ? 'Welcome to Pesa Planner'
-                      : 'Welcome back, $name',
+                      ? s.t('home.welcome')
+                      : s.f('home.welcomeBack', {'name': name}),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleLarge),
             ]),
           ),
           IconButton.filledTonal(
-              tooltip: 'Import M-Pesa messages',
+              tooltip: s.t('home.import'),
               icon: const Icon(Icons.sms_rounded),
               onPressed: _import),
           const SizedBox(width: 4),
           IconButton.filledTonal(
-              tooltip: 'Settings',
+              tooltip: s.t('home.settings'),
               icon: const Icon(Icons.settings_rounded),
               onPressed: widget.onOpenSettings),
         ]);
@@ -325,18 +349,19 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _balanceHero(BuildContext context, _HomeData d) {
+    final s = AppStrings.of(context);
     final bal = d.balance;
     if (bal == null) {
       return HeroCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Icon(Icons.waving_hand_rounded, size: 30),
           const SizedBox(height: 12),
-          const Text('Let’s get you set up',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
           Text(
-              'Import your M-Pesa messages and Pesa Planner will track your '
-              'spending, budgets and balance automatically.',
+            s.t('home.setupTitle'),
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          Text(s.t('home.setupBody'),
               style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.88), height: 1.4)),
           const SizedBox(height: 16),
@@ -346,7 +371,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 foregroundColor: const Color(0xFF0B7C80)),
             onPressed: _import,
             icon: const Icon(Icons.sms_rounded),
-            label: const Text('Import M-Pesa messages'),
+            label: Text(s.t('home.import')),
           ),
         ]),
       );
@@ -365,11 +390,14 @@ class _HomeScreenState extends State<HomeScreen> {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Text('M-Pesa balance',
+                Text(s.t('home.balance'),
                     style:
                         TextStyle(color: Colors.white.withValues(alpha: 0.85))),
                 const Spacer(),
-                Text('as of ${DateFormat('d MMM, h:mm a').format(bal.at)}',
+                Text(
+                    s.f('home.asOf', {
+                      'date': DateFormat('d MMM, h:mm a').format(bal.at),
+                    }),
                     style: TextStyle(
                         fontSize: 11,
                         color: Colors.white.withValues(alpha: 0.7))),
@@ -434,6 +462,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// one deterministic insight computed on device. No network or LLM call, so
   /// it is safe to show before the user opts into AI anywhere.
   Widget _heroSnapshot(_HomeData d) {
+    final s = AppStrings.of(context);
     final spent = d.month.expenses;
     final budget = d.budgets.values.fold<double>(0, (a, b) => a + b);
     final budgetedSpent = d.budgets.keys
@@ -443,6 +472,7 @@ class _HomeScreenState extends State<HomeScreen> {
         : d.month.byCategory.entries
             .reduce((a, b) => a.value >= b.value ? a : b);
     final insight = DashboardInsight.local(
+      context,
       spent: spent,
       budgetedSpent: budgetedSpent,
       budget: budget,
@@ -460,7 +490,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const Icon(Icons.insights_rounded, size: 18),
               const SizedBox(width: 8),
               Text(
-                'This month at a glance',
+                s.t('home.snapshot'),
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 15,
@@ -469,7 +499,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const Spacer(),
               Text(
-                'Local',
+                s.t('home.local'),
                 style: TextStyle(
                   fontSize: 11,
                   color: Colors.white.withValues(alpha: 0.7),
@@ -480,20 +510,23 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 12),
           Row(
             children: [
-              _HeroPill('Spent', ksh(spent), 1),
+              _HeroPill(s.t('home.spent'), ksh(spent), 1),
               const SizedBox(width: 8),
               _HeroPill(
-                'Budget',
+                s.t('home.budget'),
                 budget > 0
-                    ? '${ksh(budgetedSpent)} of ${ksh(budget)}'
-                    : 'No budget set',
+                    ? s.f('home.spentOf', {
+                        'spent': ksh(budgetedSpent),
+                        'limit': ksh(budget),
+                      })
+                    : s.t('home.noBudget'),
                 1,
               ),
             ],
           ),
           const SizedBox(height: 8),
           _HeroPill(
-            'Top category',
+            s.t('home.topCategory'),
             top == null ? '—' : '${top.key} · ${ksh(top.value)}',
             0,
           ),
@@ -520,9 +553,15 @@ class _HomeScreenState extends State<HomeScreen> {
           Text(
             budget > 0
                 ? budgetedSpent > budget
-                    ? '${ksh(budgetedSpent - budget)} over ${ksh(budget)}'
-                    : '${ksh(budget - budgetedSpent)} left of ${ksh(budget)}'
-                : 'Add a category budget in Budgets to see what is left.',
+                    ? s.f('home.overOf', {
+                        'over': ksh(budgetedSpent - budget),
+                        'budget': ksh(budget),
+                      })
+                    : s.f('home.leftOf', {
+                        'left': ksh(budget - budgetedSpent),
+                        'budget': ksh(budget),
+                      })
+                : s.t('home.addBudgetHint'),
             style: TextStyle(
               fontSize: 12,
               color: Colors.white.withValues(alpha: 0.8),
@@ -566,15 +605,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _monthRow(BuildContext context, _HomeData d, bool wide) {
-    final month = DateFormat('MMMM').format(DateTime.now());
+    final s = AppStrings.of(context);
+    final month = s.monthName(DateTime.now());
     final tiles = [
-      _stat(context, 'Income · $month', d.month.income,
+      _stat(context, s.f('home.income', {'month': month}), d.month.income,
           Icons.south_west_rounded, AppColors.income(context), null),
-      _stat(context, 'Spent · $month', d.month.expenses,
+      _stat(context, s.f('home.spentStat', {'month': month}), d.month.expenses,
           Icons.north_east_rounded, AppColors.expense(context), null),
       _stat(
           context,
-          'Net worth',
+          s.t('home.netWorth'),
           d.netWorth,
           Icons.account_balance_wallet_rounded,
           Theme.of(context).colorScheme.primary,
@@ -633,6 +673,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _budgetCard(BuildContext context, _HomeData d) {
     final cs = Theme.of(context).colorScheme;
+    final s = AppStrings.of(context);
     final limit = d.budgets.values.fold<double>(0, (a, b) => a + b);
     if (limit == 0) {
       return SoftCard(
@@ -643,9 +684,9 @@ class _HomeScreenState extends State<HomeScreen> {
           Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Set a monthly budget',
+              Text(s.t('home.setBudget'),
                   style: Theme.of(context).textTheme.titleMedium),
-              Text('Stay on top of spending by category.',
+              Text(s.t('home.setBudgetHint'),
                   style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
             ]),
           ),
@@ -678,13 +719,23 @@ class _HomeScreenState extends State<HomeScreen> {
         Expanded(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Monthly budget',
+            Text(s.t('home.monthlyBudget'),
                 style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
-            Text(left >= 0 ? '${ksh(left)} left' : '${ksh(-left)} over budget',
+            Text(
+                left >= 0
+                    ? s.f('home.left', {'left': ksh(left)})
+                    : s.f('home.over', {
+                        'over': ksh(-left),
+                        'budget': ksh(limit),
+                      }),
                 style: TextStyle(
                     color: color, fontWeight: FontWeight.w800, fontSize: 18)),
-            Text('${ksh(spent)} of ${ksh(limit)} spent',
+            Text(
+                s.f('home.spentOf', {
+                  'spent': ksh(spent),
+                  'limit': ksh(limit),
+                }),
                 style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
           ]),
         ),

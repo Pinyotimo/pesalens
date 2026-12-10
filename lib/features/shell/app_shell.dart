@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/localization.dart';
 import '../../core/profile.dart';
 import '../../core/security/app_lock_controller.dart';
 import '../../core/theme.dart';
@@ -52,15 +53,7 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  static const _tabs = <_Tab>[
-    _Tab('Home', Icons.home_outlined, Icons.home_rounded),
-    _Tab('Transactions', Icons.receipt_long_outlined,
-        Icons.receipt_long_rounded),
-    _Tab('Insights', Icons.insights_rounded, Icons.insights_rounded),
-    _Tab('Budgets', Icons.pie_chart_outline_rounded, Icons.pie_chart_rounded),
-    _Tab('More', Icons.more_horiz_outlined, Icons.more_horiz_rounded),
-  ];
-
+  static const _tabCount = 5;
   int _index = 0;
 
   @override
@@ -78,7 +71,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _goToTab(int index) {
-    if (index < 0 || index >= _tabs.length || index == _index) return;
+    if (index < 0 || index >= _tabCount || index == _index) return;
     setState(() => _index = index);
   }
 
@@ -87,11 +80,11 @@ class _AppShellState extends State<AppShell> {
       context,
       MaterialPageRoute(
         builder: (_) => SettingsScreen(
-                  db: widget.db,
-                  controller: widget.themeController,
-                  profile: widget.profile,
-                  appLockController: widget.appLockController,
-                ),
+          db: widget.db,
+          controller: widget.themeController,
+          profile: widget.profile,
+          appLockController: widget.appLockController,
+        ),
       ),
     );
   }
@@ -142,13 +135,13 @@ class _AppShellState extends State<AppShell> {
         _pushPage(() => ReportsScreen(db: widget.db));
         return true;
       case AppRoutes.settings:
-              _pushPage(() => SettingsScreen(
-                    db: widget.db,
-                    controller: widget.themeController,
-                    profile: widget.profile,
-                    appLockController: widget.appLockController,
-                  ));
-              return true;
+        _pushPage(() => SettingsScreen(
+              db: widget.db,
+              controller: widget.themeController,
+              profile: widget.profile,
+              appLockController: widget.appLockController,
+            ));
+        return true;
       case AppRoutes.assets:
         _pushPage(() => AssetsScreen(db: widget.db));
         return true;
@@ -218,6 +211,17 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final tabs = <_Tab>[
+      _Tab(s.t('nav.home'), Icons.home_outlined, Icons.home_rounded),
+      _Tab(s.t('nav.transactions'), Icons.receipt_long_outlined,
+          Icons.receipt_long_rounded),
+      _Tab(s.t('nav.insights'), Icons.insights_rounded, Icons.insights_rounded),
+      _Tab(s.t('nav.budgets'), Icons.pie_chart_outline_rounded,
+          Icons.pie_chart_rounded),
+      _Tab(
+          s.t('nav.more'), Icons.more_horiz_outlined, Icons.more_horiz_rounded),
+    ];
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= Breakpoints.compact;
     final pages = _pages();
@@ -248,7 +252,7 @@ class _AppShellState extends State<AppShell> {
                   ),
                 ),
                 destinations: [
-                  for (final tab in _tabs)
+                  for (final tab in tabs)
                     NavigationRailDestination(
                       icon: Icon(tab.icon),
                       selectedIcon: Icon(tab.selectedIcon),
@@ -270,7 +274,7 @@ class _AppShellState extends State<AppShell> {
         selectedIndex: _index,
         onDestinationSelected: _goToTab,
         destinations: [
-          for (final tab in _tabs)
+          for (final tab in tabs)
             NavigationDestination(
               icon: Icon(tab.icon),
               selectedIcon: Icon(tab.selectedIcon),

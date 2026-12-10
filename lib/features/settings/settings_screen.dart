@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization.dart';
 import '../../core/profile.dart';
 import '../../core/security/app_lock_controller.dart';
 import '../security/app_lock_settings_screen.dart';
@@ -24,26 +25,26 @@ class SettingsScreen extends StatelessWidget {
       this.appLockController});
 
   Future<void> _editName(BuildContext context) async {
+    final s = AppStrings.of(context);
     final ctrl = TextEditingController(text: profile.name);
     final n = await showDialog<String>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Your name'),
+        title: Text(s.t('settings.nameTitle')),
         content: TextField(
           controller: ctrl,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
-          decoration:
-              const InputDecoration(hintText: 'What should we call you?'),
+          decoration: InputDecoration(hintText: s.t('settings.nameHint')),
           onSubmitted: (v) => Navigator.pop(context, v),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
+              child: Text(s.t('settings.cancel'))),
           FilledButton(
               onPressed: () => Navigator.pop(context, ctrl.text),
-              child: const Text('Save')),
+              child: Text(s.t('settings.save'))),
         ],
       ),
     );
@@ -53,6 +54,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final s = AppStrings.of(context);
     var i = 0;
     Widget stagger(Widget w) => FadeSlideIn(index: i++, child: w);
 
@@ -123,7 +125,7 @@ class SettingsScreen extends StatelessWidget {
                           Icon(Icons.edit_rounded, color: cs.onSurfaceVariant)),
                 ]),
               )),
-              stagger(const SectionHeader('Appearance')),
+              stagger(SectionHeader(s.t('settings.appearance'))),
               stagger(SoftCard(
                 child: Padding(
                   padding: const EdgeInsets.all(14),
@@ -134,19 +136,19 @@ class SettingsScreen extends StatelessWidget {
                         width: double.infinity,
                         child: SegmentedButton<ThemeMode>(
                           showSelectedIcon: false,
-                          segments: const [
+                          segments: [
                             ButtonSegment(
                                 value: ThemeMode.system,
                                 icon: Icon(Icons.brightness_auto_rounded),
-                                label: Text('Auto')),
+                                label: Text(s.t('settings.auto'))),
                             ButtonSegment(
                                 value: ThemeMode.light,
                                 icon: Icon(Icons.light_mode_rounded),
-                                label: Text('Light')),
+                                label: Text(s.t('settings.light'))),
                             ButtonSegment(
                                 value: ThemeMode.dark,
                                 icon: Icon(Icons.dark_mode_rounded),
-                                label: Text('Dark')),
+                                label: Text(s.t('settings.dark'))),
                           ],
                           selected: {controller.mode},
                           onSelectionChanged: (v) =>
@@ -154,11 +156,11 @@ class SettingsScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Text('Colour theme',
+                      Text(s.t('settings.colourTheme'),
                           style: TextStyle(
                               fontSize: 15, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 2),
-                      Text('Choose the palette used across the app.',
+                      Text(s.t('settings.themeHint'),
                           style: TextStyle(
                               fontSize: 12.5, color: cs.onSurfaceVariant)),
                       const SizedBox(height: 10),
@@ -168,51 +170,78 @@ class SettingsScreen extends StatelessWidget {
                         contentPadding: EdgeInsets.zero,
                         value: controller.useDynamicColor,
                         onChanged: (v) => controller.setUseDynamicColor(v),
-                        title: const Text('Material You dynamic colours'),
-                        subtitle: const Text(
-                            'Follow your wallpaper and system accent on Android 12+'),
+                        title: Text(s.t('settings.dynamicColour')),
+                        subtitle: Text(s.t('settings.dynamicHint')),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Text(s.t('settings.language'),
+                              style: TextStyle(
+                                  fontSize: 15, fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                      Text(s.t('settings.languageHint'),
+                          style: TextStyle(
+                              fontSize: 12.5, color: cs.onSurfaceVariant)),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          ChoiceChip(
+                            label: Text(s.t('welcome.english')),
+                            selected: LocalizationScope.of(context).language ==
+                                LanguageController.english,
+                            onSelected: (_) => LocalizationScope.of(context)
+                                .setLanguage(LanguageController.english),
+                          ),
+                          ChoiceChip(
+                            label: Text(s.t('welcome.swahili')),
+                            selected: LocalizationScope.of(context).language ==
+                                LanguageController.swahili,
+                            onSelected: (_) => LocalizationScope.of(context)
+                                .setLanguage(LanguageController.swahili),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
               )),
-              stagger(const SectionHeader('Security')),
+              stagger(SectionHeader(s.t('settings.security'))),
               if (appLockController != null)
                 stagger(item(
                   Icons.lock_outline_rounded,
-                  'App lock',
-                  'PIN or biometrics, lock on background',
+                  s.t('settings.appLock'),
+                  s.t('settings.appLockHint'),
                   () => Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => AppLockSettingsScreen(
-                          controller: appLockController!),
+                      builder: (_) =>
+                          AppLockSettingsScreen(controller: appLockController!),
                     ),
                   ),
                 )),
-              stagger(const SectionHeader('Data')),
-              stagger(item(
-                  Icons.sms_rounded,
-                  'Import M-Pesa messages',
-                  'Read your whole inbox and add new transactions',
-                  () => runImport(context, db))),
+              stagger(SectionHeader(s.t('settings.data'))),
+              stagger(item(Icons.sms_rounded, s.t('settings.importSms'),
+                  s.t('settings.importSmsHint'), () => runImport(context, db))),
               const SizedBox(height: 10),
-              stagger(item(Icons.category_rounded, 'Manage categories',
-                  'Add, rename or delete your own categories', () {
+              stagger(item(Icons.category_rounded, s.t('settings.categories'),
+                  s.t('settings.categoriesHint'), () {
                 Navigator.push(
                     context,
                     MaterialPageRoute(
                         builder: (_) => CategoriesScreen(db: db)));
               }, color: AppColors.chart[1])),
               const SizedBox(height: 10),
-              stagger(item(Icons.tune_rounded, 'Saved payee rules',
-                  'Auto-categorisation overrides — edit or delete', () {
+              stagger(item(Icons.tune_rounded, s.t('settings.rules'),
+                  s.t('settings.rulesHint'), () {
                 Navigator.push(context,
                     MaterialPageRoute(builder: (_) => RulesScreen(db: db)));
               })),
               const SizedBox(height: 10),
-              stagger(item(Icons.backup_table_rounded, 'Back up & restore',
-                  'Export a CSV and database backup, or restore one', () {
+              stagger(item(Icons.backup_table_rounded, s.t('settings.backup'),
+                  s.t('settings.backupHint'), () {
                 Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -220,7 +249,7 @@ class SettingsScreen extends StatelessWidget {
               })),
               const SizedBox(height: 24),
               Center(
-                child: Text('Everything stays on your phone.',
+                child: Text(s.t('settings.privacy'),
                     style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
               ),
             ],

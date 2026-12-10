@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/localization.dart';
 import '../../core/security/app_lock_config.dart';
 import '../../core/security/app_lock_controller.dart';
 import '../../core/widgets.dart';
@@ -33,7 +34,8 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _run(Future<bool> Function() action, String success) async {
+  Future<void> _run(
+      Future<bool> Function() action, String success, AppStrings s) async {
     setState(() {
       _busy = true;
       _error = null;
@@ -45,11 +47,12 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(success)));
     } else {
-      setState(() => _error = 'Could not update app lock. Try again.');
+      setState(() => _error = s.t('appLock.updateError'));
     }
   }
 
   Future<void> _enable() async {
+    final s = AppStrings.of(context);
     final newPin = TextEditingController();
     final confirm = TextEditingController();
     var biometrics = false;
@@ -58,15 +61,14 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setState) => AlertDialog(
-          title: const Text('Enable app lock'),
+          title: Text(s.t('appLock.enable')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Choose a 4–6 digit PIN. You can add biometrics after '
-                  'enabling.',
+                  s.t('appLock.enableHint'),
                   style: Theme.of(dialogContext).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 16),
@@ -75,9 +77,9 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
                   obscureText: true,
                   keyboardType: TextInputType.number,
                   maxLength: 6,
-                  decoration: const InputDecoration(
-                    labelText: 'New PIN',
-                    prefixIcon: Icon(Icons.pin_rounded),
+                  decoration: InputDecoration(
+                    labelText: s.t('appLock.newPin'),
+                    prefixIcon: const Icon(Icons.pin_rounded),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -86,47 +88,48 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
                   obscureText: true,
                   keyboardType: TextInputType.number,
                   maxLength: 6,
-                  decoration: const InputDecoration(
-                    labelText: 'Confirm PIN',
-                    prefixIcon: Icon(Icons.pin_rounded),
+                  decoration: InputDecoration(
+                    labelText: s.t('appLock.confirmPin'),
+                    prefixIcon: const Icon(Icons.pin_rounded),
                   ),
                 ),
                 const SizedBox(height: 12),
                 SwitchListTile(
                   value: biometrics,
                   onChanged: (v) => setState(() => biometrics = v),
-                  title: const Text('Use biometrics when available'),
-                  subtitle: const Text('You can always fall back to your PIN.'),
+                  title: Text(s.t('appLock.biometrics')),
+                  subtitle: Text(s.t('appLock.biometricsHint')),
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<Duration>(
                   initialValue: delay,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Lock after'),
-                  items: const [
+                  decoration:
+                      InputDecoration(labelText: s.t('appLock.lockAfter')),
+                  items: [
                     DropdownMenuItem(
                       value: Duration(seconds: 0),
-                      child: Text('Immediately'),
+                      child: Text(s.t('appLock.immediately')),
                     ),
                     DropdownMenuItem(
                       value: Duration(seconds: 30),
-                      child: Text('30 seconds'),
+                      child: Text(s.t('appLock.thirtySeconds')),
                     ),
                     DropdownMenuItem(
                       value: Duration(minutes: 1),
-                      child: Text('1 minute'),
+                      child: Text(s.t('appLock.oneMinute')),
                     ),
                     DropdownMenuItem(
                       value: Duration(minutes: 5),
-                      child: Text('5 minutes'),
+                      child: Text(s.t('appLock.fiveMinutes')),
                     ),
                     DropdownMenuItem(
                       value: Duration(minutes: 10),
-                      child: Text('10 minutes'),
+                      child: Text(s.t('appLock.tenMinutes')),
                     ),
                     DropdownMenuItem(
                       value: Duration(hours: 1),
-                      child: Text('1 hour'),
+                      child: Text(s.t('appLock.oneHour')),
                     ),
                   ],
                   onChanged: (v) {
@@ -139,11 +142,11 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
+              child: Text(s.t('appLock.cancel')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Enable'),
+              child: Text(s.t('appLock.enableAction')),
             ),
           ],
         ),
@@ -159,7 +162,7 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
     if (ok != true) return;
     if (enteredPin != confirmedPin ||
         !RegExp(r'^[0-9]{4,6}$').hasMatch(enteredPin)) {
-      setState(() => _error = 'Enter matching 4–6 digit PINs.');
+      setState(() => _error = s.t('appLock.pinMismatch'));
       return;
     }
     final success = await widget.controller.enable(
@@ -170,21 +173,22 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
     if (!mounted) return;
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('App lock enabled')),
+        SnackBar(content: Text(s.t('appLock.enabled'))),
       );
     } else {
-      setState(() => _error = 'Enter a 4–6 digit PIN and try again.');
+      setState(() => _error = s.t('appLock.pinInvalid'));
     }
   }
 
   Future<void> _changePin() async {
+    final s = AppStrings.of(context);
     final current = TextEditingController();
     final next = TextEditingController();
     final confirm = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Change PIN'),
+        title: Text(s.t('appLock.changePin')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -194,7 +198,8 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
                 obscureText: true,
                 keyboardType: TextInputType.number,
                 maxLength: 6,
-                decoration: const InputDecoration(labelText: 'Current PIN'),
+                decoration:
+                    InputDecoration(labelText: s.t('appLock.currentPin')),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -202,7 +207,7 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
                 obscureText: true,
                 keyboardType: TextInputType.number,
                 maxLength: 6,
-                decoration: const InputDecoration(labelText: 'New PIN'),
+                decoration: InputDecoration(labelText: s.t('appLock.newPin')),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -210,7 +215,8 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
                 obscureText: true,
                 keyboardType: TextInputType.number,
                 maxLength: 6,
-                decoration: const InputDecoration(labelText: 'Confirm new PIN'),
+                decoration:
+                    InputDecoration(labelText: s.t('appLock.confirmNewPin')),
               ),
             ],
           ),
@@ -218,11 +224,11 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
+            child: Text(s.t('appLock.cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Change'),
+            child: Text(s.t('appLock.change')),
           ),
         ],
       ),
@@ -233,9 +239,8 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
     // See _enable: let the dialog route tear down the fields instead of
     // disposing the controllers while the pop animation is still running.
     if (ok != true) return;
-    if (nextPin != confirmPin ||
-        !RegExp(r'^[0-9]{4,6}$').hasMatch(nextPin)) {
-      setState(() => _error = 'Enter matching 4–6 digit PINs.');
+    if (nextPin != confirmPin || !RegExp(r'^[0-9]{4,6}$').hasMatch(nextPin)) {
+      setState(() => _error = s.t('appLock.pinMismatch'));
       return;
     }
     await _run(
@@ -243,31 +248,33 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
         current: currentPin,
         next: nextPin,
       ),
-      'PIN updated',
+      s.t('appLock.pinUpdated'),
+      s,
     );
   }
 
   Future<void> _disable() async {
+    final s = AppStrings.of(context);
     final current = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Disable app lock'),
+        title: Text(s.t('appLock.disableTitle')),
         content: TextField(
           controller: current,
           obscureText: true,
           keyboardType: TextInputType.number,
           maxLength: 6,
-          decoration: const InputDecoration(labelText: 'Current PIN'),
+          decoration: InputDecoration(labelText: s.t('appLock.currentPin')),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
+            child: Text(s.t('appLock.cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Disable'),
+            child: Text(s.t('appLock.disable')),
           ),
         ],
       ),
@@ -277,17 +284,19 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
     if (ok != true) return;
     await _run(
       () => widget.controller.disable(pin: currentPin),
-      'App lock disabled',
+      s.t('appLock.disabled'),
+      s,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     final controller = widget.controller;
     final enabled = controller.enabled;
     return Scaffold(
-      appBar: AppBar(title: const Text('App lock')),
+      appBar: AppBar(title: Text(s.t('appLock.title'))),
       body: ContentWidth(
         maxWidth: 640,
         child: ListView(
@@ -298,7 +307,8 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
                   _error!,
-                  style: TextStyle(color: cs.error, fontWeight: FontWeight.w600),
+                  style:
+                      TextStyle(color: cs.error, fontWeight: FontWeight.w600),
                 ),
               ),
             SoftCard(
@@ -308,16 +318,12 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      enabled ? 'App lock is on' : 'App lock is off',
+                      enabled ? s.t('appLock.on') : s.t('appLock.off'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      enabled
-                          ? 'You will be asked for your PIN or biometrics after '
-                              'a background gap or on the next launch.'
-                          : 'Add biometric or PIN protection so your transactions '
-                              'stay private when the app is not in use.',
+                      enabled ? s.t('appLock.onBody') : s.t('appLock.offBody'),
                       style: Theme.of(context)
                           .textTheme
                           .bodyMedium
@@ -331,15 +337,18 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
                             ? null
                             : (v) => _run(
                                   () => controller.setBiometricsEnabled(v),
-                                  v ? 'Biometrics enabled' : 'Biometrics disabled',
+                                  v
+                                      ? s.t('appLock.biometricsEnabled')
+                                      : s.t('appLock.biometricsDisabled'),
+                                  s,
                                 ),
-                        title: const Text('Use biometrics'),
-                        subtitle: const Text('Falls back to your PIN.'),
+                        title: Text(s.t('appLock.biometrics')),
+                        subtitle: Text(s.t('appLock.biometricsHint')),
                       ),
                       ListTile(
                         leading: const Icon(Icons.timer_outlined),
-                        title: const Text('Lock after'),
-                        subtitle: Text(_formatDelay(controller.lockDelay)),
+                        title: Text(s.t('appLock.lockAfter')),
+                        subtitle: Text(_formatDelay(controller.lockDelay, s)),
                         trailing: DropdownButton<Duration>(
                           value: controller.lockDelay,
                           onChanged: _busy
@@ -348,41 +357,42 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
                                   if (v == null) return;
                                   _run(
                                     () => controller.setLockDelay(v),
-                                    'Lock delay updated',
+                                    s.t('appLock.delayUpdated'),
+                                    s,
                                   );
                                 },
-                          items: const [
+                          items: [
                             DropdownMenuItem(
                               value: Duration(seconds: 0),
-                              child: Text('Immediately'),
+                              child: Text(s.t('appLock.immediately')),
                             ),
                             DropdownMenuItem(
                               value: Duration(seconds: 30),
-                              child: Text('30 seconds'),
+                              child: Text(s.t('appLock.thirtySeconds')),
                             ),
                             DropdownMenuItem(
                               value: Duration(minutes: 1),
-                              child: Text('1 minute'),
+                              child: Text(s.t('appLock.oneMinute')),
                             ),
                             DropdownMenuItem(
                               value: Duration(minutes: 5),
-                              child: Text('5 minutes'),
+                              child: Text(s.t('appLock.fiveMinutes')),
                             ),
                             DropdownMenuItem(
                               value: Duration(minutes: 10),
-                              child: Text('10 minutes'),
+                              child: Text(s.t('appLock.tenMinutes')),
                             ),
                             DropdownMenuItem(
                               value: Duration(hours: 1),
-                              child: Text('1 hour'),
+                              child: Text(s.t('appLock.oneHour')),
                             ),
                           ],
                         ),
                       ),
                       ListTile(
                         leading: const Icon(Icons.lock_clock_rounded),
-                        title: const Text('Lock now'),
-                        subtitle: const Text('Lock immediately and require PIN or biometrics.'),
+                        title: Text(s.t('appLock.lockNow')),
+                        subtitle: Text(s.t('appLock.lockNowHint')),
                         onTap: _busy
                             ? null
                             : () => _run(
@@ -390,26 +400,27 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
                                     await controller.lock();
                                     return true;
                                   },
-                                  'Locked',
+                                  s.t('appLock.locked'),
+                                  s,
                                 ),
                       ),
                       const SizedBox(height: 8),
                       FilledButton.tonalIcon(
                         onPressed: _busy ? null : _changePin,
                         icon: const Icon(Icons.pin_rounded),
-                        label: const Text('Change PIN'),
+                        label: Text(s.t('appLock.changePinItem')),
                       ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         onPressed: _busy ? null : _disable,
                         icon: const Icon(Icons.lock_open_rounded),
-                        label: const Text('Disable app lock'),
+                        label: Text(s.t('appLock.disableItem')),
                       ),
                     ] else ...[
                       FilledButton.icon(
                         onPressed: _busy ? null : _enable,
                         icon: const Icon(Icons.lock_outline_rounded),
-                        label: const Text('Enable app lock'),
+                        label: Text(s.t('appLock.enableItem')),
                       ),
                     ],
                   ],
@@ -422,12 +433,14 @@ class _AppLockSettingsScreenState extends State<AppLockSettingsScreen> {
     );
   }
 
-  String _formatDelay(Duration d) {
-    if (d == Duration.zero) return 'Immediately';
+  String _formatDelay(Duration d, AppStrings s) {
+    if (d == Duration.zero) return s.t('appLock.seconds');
     if (d.inMinutes >= 1 && d.inMinutes % 60 == 0) {
-      return '${d.inMinutes ~/ 60} hour${d.inMinutes ~/ 60 == 1 ? '' : 's'}';
+      return s.f('appLock.hours', {'count': '${d.inMinutes ~/ 60}'});
     }
-    if (d.inMinutes >= 1) return '${d.inMinutes} minutes';
-    return '${d.inSeconds} seconds';
+    if (d.inMinutes >= 1) {
+      return s.f('appLock.minutes', {'count': '${d.inMinutes}'});
+    }
+    return s.f('appLock.secondsCount', {'count': '${d.inSeconds}'});
   }
 }

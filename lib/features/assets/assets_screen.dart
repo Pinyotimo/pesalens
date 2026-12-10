@@ -4,6 +4,7 @@ import '../../core/models/holding_value.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../core/format.dart';
+import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
@@ -28,6 +29,23 @@ const _liabilityKinds = <String, IconData>{
 
 IconData _iconFor(String kind) =>
     _assetKinds[kind] ?? _liabilityKinds[kind] ?? Icons.category_rounded;
+
+String _kindLabel(String kind, AppStrings s) => switch (kind) {
+      'Cash' => s.t('assets.kindCash'),
+      'Bank account' => s.t('assets.kindBankAccount'),
+      'Savings' => s.t('assets.kindSavings'),
+      'Investment' => s.t('assets.kindInvestment'),
+      'Property' => s.t('assets.kindProperty'),
+      'Vehicle' => s.t('assets.kindVehicle'),
+      'Business' => s.t('assets.kindBusiness'),
+      'Other' => s.t('assets.kindOther'),
+      'Loan' => s.t('assets.kindLoan'),
+      'Credit / Fuliza' => s.t('assets.kindCreditFuliza'),
+      'Owed to someone' => s.t('assets.kindOwedToSomeone'),
+      'Other debt' => s.t('assets.kindOtherDebt'),
+      'M-Pesa wallet' => s.t('assets.kindMPesaWallet'),
+      _ => kind,
+    };
 
 Color _colorFor(String kind) {
   final i = _kindOrder.indexOf(kind);
@@ -85,8 +103,10 @@ class _AssetsScreenState extends State<AssetsScreen> {
   }
 
   Future<void> _delete(Asset a) async {
+    final s = AppStrings.of(context);
     if (!await confirm(context,
-        title: 'Delete "${a.name}"?', message: 'This cannot be undone.')) {
+        title: s.f('assets.deleteTitle', {'name': a.name}),
+        message: s.t('assets.deleteBody'))) {
       return;
     }
     await widget.db.deleteAsset(a.id);
@@ -94,10 +114,10 @@ class _AssetsScreenState extends State<AssetsScreen> {
   }
 
   Future<void> _deleteHolding(BuildContext context, HoldingValue h) async {
+    final s = AppStrings.of(context);
     if (!await confirm(context,
-        title: 'Remove ${h.symbol}?',
-        message:
-            'This removes the holding and its value from your net worth.')) {
+        title: s.f('assets.deleteTitle', {'name': h.symbol}),
+        message: s.t('assets.deleteBody'))) {
       return;
     }
     await widget.db.deleteHolding(h.id);
@@ -105,42 +125,42 @@ class _AssetsScreenState extends State<AssetsScreen> {
   }
 
   Future<void> _addHolding(BuildContext context) async {
+    final l10n = AppStrings.of(context);
     final symbol = TextEditingController();
     final shares = TextEditingController();
     final avg = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Add NSE holding'),
+        title: Text(l10n.t('assets.addHolding')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: symbol,
-              decoration:
-                  const InputDecoration(labelText: 'Symbol (e.g. SCOM)'),
+              decoration: InputDecoration(labelText: l10n.t('assets.symbol')),
             ),
             TextField(
               controller: shares,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Shares'),
+              decoration: InputDecoration(labelText: l10n.t('assets.shares')),
             ),
             TextField(
               controller: avg,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Average buy price'),
+              decoration: InputDecoration(labelText: l10n.t('assets.avgPrice')),
             ),
           ],
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+              child: Text(l10n.t('assets.cancel'))),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Add')),
+              child: Text(l10n.t('assets.addAction'))),
         ],
       ),
     );
@@ -159,12 +179,13 @@ class _AssetsScreenState extends State<AssetsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Assets')),
+      appBar: AppBar(title: Text(s.t('assets.title'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Add'),
+        label: Text(s.t('assets.add')),
       ),
       body: ContentWidth(
         child: FutureBuilder<_AssetsData>(
@@ -207,7 +228,7 @@ class _AssetsScreenState extends State<AssetsScreen> {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Net worth',
+                        Text(s.t('assets.netWorth'),
                             style: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.85))),
                         const SizedBox(height: 4),
@@ -225,12 +246,12 @@ class _AssetsScreenState extends State<AssetsScreen> {
                           Expanded(
                               child: HeroStat(
                                   icon: Icons.arrow_upward_rounded,
-                                  label: 'Assets',
+                                  label: s.t('assets.assets'),
                                   value: totalAssets)),
                           Expanded(
                               child: HeroStat(
                                   icon: Icons.arrow_downward_rounded,
-                                  label: 'Liabilities',
+                                  label: s.t('assets.liabilities'),
                                   value: totalDebts)),
                         ]),
                       ]),
@@ -241,18 +262,21 @@ class _AssetsScreenState extends State<AssetsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(children: [
-                          const Expanded(child: SectionHeader('NSE portfolio')),
+                          Expanded(
+                              child: SectionHeader(s.t('assets.nsePortfolio'))),
                           TextButton.icon(
                             onPressed: () => _addHolding(context),
                             icon: const Icon(Icons.add_rounded, size: 18),
-                            label: const Text('Add'),
+                            label: Text(s.t('assets.addAction')),
                           ),
                         ]),
                         const SizedBox(height: 2),
                         Text(
-                          '${_money(portfolioValue)} value · '
-                          '${portfolioPl >= 0 ? '+' : '−'}'
-                          '${_money(portfolioPl.abs())}',
+                          s.f('assets.portfolioValue', {
+                            'value': _money(portfolioValue),
+                            'pl':
+                                '${portfolioPl >= 0 ? '+' : '−'}${_money(portfolioPl.abs())}',
+                          }),
                           style: TextStyle(
                               color: cs.primary, fontWeight: FontWeight.w600),
                         ),
@@ -261,7 +285,10 @@ class _AssetsScreenState extends State<AssetsScreen> {
                           Row(children: [
                             Expanded(
                               child: Text(
-                                  '${h.symbol} · ${_shares(h.shares)} sh',
+                                  s.f('assets.holding', {
+                                    'symbol': h.symbol,
+                                    'shares': _shares(h.shares)
+                                  }),
                                   style: const TextStyle(fontSize: 13)),
                             ),
                             Text(_money(h.value),
@@ -276,9 +303,11 @@ class _AssetsScreenState extends State<AssetsScreen> {
                             ),
                           ]),
                           Text(
-                            'cost ${_money(h.cost)} · '
-                            '${h.pl >= 0 ? '+' : '−'}'
-                            '${_money(h.pl.abs())}',
+                            s.f('assets.costLine', {
+                              'cost': _money(h.cost),
+                              'pl':
+                                  '${h.pl >= 0 ? '+' : '−'}${_money(h.pl.abs())}',
+                            }),
                             style: TextStyle(
                               fontSize: 11.5,
                               color: h.pl >= 0 ? Colors.green : cs.error,
@@ -292,7 +321,7 @@ class _AssetsScreenState extends State<AssetsScreen> {
                   const SizedBox(height: 12),
                 ],
                 if (kinds.isNotEmpty) ...[
-                  stagger(const SectionHeader('Where your money is')),
+                  stagger(SectionHeader(s.t('assets.whereMoney'))),
                   stagger(SoftCard(
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,27 +377,28 @@ class _AssetsScreenState extends State<AssetsScreen> {
                         ]),
                   )),
                 ],
-                stagger(const SectionHeader('Assets')),
+                stagger(SectionHeader(s.t('assets.assetsSection'))),
                 if (d.wallet != null)
                   stagger(Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: _tile(context,
-                        title: 'M-Pesa wallet',
-                        subtitle:
-                            'Auto · ${DateFormat('d MMM, h:mm a').format(d.wallet!.at)}',
-                        kind: 'M-Pesa wallet',
+                        title: s.t('assets.wallet'),
+                        subtitle: s.f('assets.walletAuto', {
+                          'time':
+                              DateFormat('d MMM, h:mm a').format(d.wallet!.at)
+                        }),
+                        kind: s.t('assets.wallet'),
                         icon: Icons.phone_android_rounded,
                         value: wallet,
                         color: AppColors.income(context)),
                   )),
                 if (assets.isEmpty && d.wallet == null)
-                  stagger(const SoftCard(
-                      child: Center(
-                          child: Text('Add savings, property, investments…'))))
+                  stagger(
+                      SoftCard(child: Center(child: Text(s.t('assets.empty')))))
                 else
                   for (final a in assets) stagger(_assetTile(context, a)),
                 if (debts.isNotEmpty) ...[
-                  stagger(const SectionHeader('Liabilities')),
+                  stagger(SectionHeader(s.t('assets.liabilitiesSection'))),
                   for (final a in debts) stagger(_assetTile(context, a)),
                 ],
               ],
@@ -432,10 +462,13 @@ class _AssetsScreenState extends State<AssetsScreen> {
         if (onDelete != null)
           PopupMenuButton<String>(
             onSelected: (v) => v == 'edit' ? onTap?.call() : onDelete(),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'edit', child: Text('Edit')),
-              PopupMenuItem(value: 'del', child: Text('Delete')),
-            ],
+            itemBuilder: (_) {
+              final s = AppStrings.of(context);
+              return [
+                PopupMenuItem(value: 'edit', child: Text(s.t('assets.edit'))),
+                PopupMenuItem(value: 'del', child: Text(s.t('assets.delete'))),
+              ];
+            },
           ),
       ]),
     );
@@ -477,10 +510,11 @@ class _AssetDialogState extends State<_AssetDialog> {
   }
 
   void _save() {
+    final s = AppStrings.of(context);
     final v = double.tryParse(_value.text.replaceAll(',', '').trim());
     setState(() {
-      _nameErr = _name.text.trim().isEmpty ? 'Give it a name' : null;
-      _valErr = v == null || v < 0 ? 'Enter a valid amount' : null;
+      _nameErr = _name.text.trim().isEmpty ? s.t('assets.nameError') : null;
+      _valErr = v == null || v < 0 ? s.t('assets.valueError') : null;
     });
     if (_nameErr != null || _valErr != null) return;
     Navigator.pop(context, _AssetForm(_name.text.trim(), _kind, v!, _liab));
@@ -488,20 +522,23 @@ class _AssetDialogState extends State<_AssetDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     return AlertDialog(
-      title: Text(widget.existing == null ? 'Add item' : 'Edit item'),
+      title: Text(widget.existing == null
+          ? s.t('assets.addItem')
+          : s.t('assets.editItem')),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           SegmentedButton<bool>(
             showSelectedIcon: false,
-            segments: const [
+            segments: [
               ButtonSegment(
                   value: false,
-                  label: Text('Asset'),
+                  label: Text(s.t('assets.assetSegment')),
                   icon: Icon(Icons.arrow_upward_rounded)),
               ButtonSegment(
                   value: true,
-                  label: Text('Liability'),
+                  label: Text(s.t('assets.liabilitySegment')),
                   icon: Icon(Icons.arrow_downward_rounded)),
             ],
             selected: {_liab},
@@ -515,16 +552,17 @@ class _AssetDialogState extends State<_AssetDialog> {
             controller: _name,
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(
-                labelText: 'Name',
-                hintText:
-                    _liab ? 'e.g. Car loan' : 'e.g. M-Shwari, Land in Kisumu',
+                labelText: s.t('assets.name'),
+                hintText: _liab
+                    ? s.t('assets.nameHintLiability')
+                    : s.t('assets.nameHint'),
                 errorText: _nameErr),
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             initialValue: _kinds.containsKey(_kind) ? _kind : _kinds.keys.first,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Type'),
+            decoration: InputDecoration(labelText: s.t('assets.type')),
             items: [
               for (final e in _kinds.entries)
                 DropdownMenuItem(
@@ -532,7 +570,7 @@ class _AssetDialogState extends State<_AssetDialog> {
                   child: Row(children: [
                     Icon(e.value, size: 18),
                     const SizedBox(width: 10),
-                    Text(e.key),
+                    Text(_kindLabel(e.key, s)),
                   ]),
                 ),
             ],
@@ -546,7 +584,9 @@ class _AssetDialogState extends State<_AssetDialog> {
               FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))
             ],
             decoration: InputDecoration(
-                labelText: _liab ? 'Amount owed' : 'Current value',
+                labelText: _liab
+                    ? s.t('assets.amountOwed')
+                    : s.t('assets.currentValue'),
                 prefixText: 'KSh ',
                 errorText: _valErr),
             onSubmitted: (_) => _save(),
@@ -556,8 +596,8 @@ class _AssetDialogState extends State<_AssetDialog> {
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel')),
-        FilledButton(onPressed: _save, child: const Text('Save')),
+            child: Text(s.t('assets.cancel'))),
+        FilledButton(onPressed: _save, child: Text(s.t('assets.save'))),
       ],
     );
   }

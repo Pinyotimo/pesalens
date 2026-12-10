@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/localization.dart';
 import '../../core/categories.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
@@ -72,10 +73,11 @@ class _BudgetScreenState extends State<BudgetScreen> {
   }
 
   Future<void> _remove(String category) async {
+    final s = AppStrings.of(context);
     if (!await confirm(context,
-        title: 'Remove budget?',
-        message: 'Stop tracking a limit for $category.',
-        action: 'Remove')) {
+        title: s.t('budget.removeTitle'),
+        message: s.f('budget.removeBody', {'category': category}),
+        action: s.t('budget.removeMenuItem'))) {
       return;
     }
     await widget.db.deleteBudget(category);
@@ -84,16 +86,17 @@ class _BudgetScreenState extends State<BudgetScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Budget')),
+      appBar: AppBar(title: Text(s.t('budget.title'))),
       floatingActionButton: FutureBuilder<_BudgetData>(
         future: _future,
         builder: (_, snap) => snap.hasData
             ? FloatingActionButton.extended(
                 onPressed: () => _edit(snap.data!),
                 icon: const Icon(Icons.add_rounded),
-                label: const Text('Add budget'),
+                label: Text(s.t('budget.add')),
               )
             : const SizedBox.shrink(),
       ),
@@ -137,17 +140,15 @@ class _BudgetScreenState extends State<BudgetScreen> {
                 if (entries.isEmpty)
                   stagger(EmptyState(
                     icon: Icons.pie_chart_rounded,
-                    title: 'No budgets yet',
-                    message:
-                        'Set a monthly limit for categories like Groceries or '
-                        'Eating Out and track progress here.',
-                    actionLabel: 'Create first budget',
+                    title: s.t('budget.emptyTitle'),
+                    message: s.t('budget.emptyBody'),
+                    actionLabel: s.t('budget.createFirst'),
                     onAction: () => _edit(d),
                   ))
                 else ...[
                   stagger(
                       _overall(context, totals.limit, totals.spent, daysLeft)),
-                  stagger(const SectionHeader('Your budgets')),
+                  stagger(SectionHeader(s.t('budget.yourBudgets'))),
                   for (final e in entries)
                     stagger(Padding(
                       padding: const EdgeInsets.only(bottom: 10),
@@ -155,7 +156,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
                     )),
                 ],
                 if (unbudgeted.isNotEmpty) ...[
-                  stagger(const SectionHeader('Spending without a budget')),
+                  stagger(SectionHeader(s.t('budget.unbudgeted'))),
                   stagger(SoftCard(
                     padding:
                         const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
@@ -172,9 +173,9 @@ class _BudgetScreenState extends State<BudgetScreen> {
                           title: Text(e.key),
                           subtitle: Text(ksh(e.value)),
                           trailing: TextButton(
-                              onPressed: () => _editFor(d, e.key),
-                              child: const Text('Set limit')),
-                          onTap: () => _editFor(d, e.key),
+                            onPressed: () => _editFor(d, e.key),
+                            child: Text(s.t('budget.setLimit')),
+                          ),
                         ),
                     ]),
                   )),
@@ -225,6 +226,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
 
   Widget _overall(
       BuildContext context, double limit, double spent, int daysLeft) {
+    final s = AppStrings.of(context);
     final ratio = budgetRatio(spent, limit);
     final left = limit - spent;
     return HeroCard(
@@ -243,7 +245,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
         Expanded(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(left >= 0 ? 'Left to spend' : 'Over budget by',
+            Text(left >= 0 ? s.t('budget.left') : s.t('budget.overBadge'),
                 style: TextStyle(color: Colors.white.withValues(alpha: 0.85))),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -254,11 +256,15 @@ class _BudgetScreenState extends State<BudgetScreen> {
                       fontSize: 30, fontWeight: FontWeight.w800)),
             ),
             const SizedBox(height: 4),
-            Text('${ksh(spent)} of ${ksh(limit)}',
+            Text(
+                s.f('budget.spentOf',
+                    {'spent': ksh(spent), 'limit': ksh(limit)}),
                 style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.85), fontSize: 13)),
             if (daysLeft > 0 && left > 0)
-              Text('About ${ksh(left / daysLeft)} per day for $daysLeft days',
+              Text(
+                  s.f('budget.perDay',
+                      {'amount': ksh(left / daysLeft), 'days': '$daysLeft'}),
                   style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.85),
                       fontSize: 12)),
@@ -270,6 +276,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
 
   Widget _budgetTile(
       BuildContext context, _BudgetData d, String cat, double limit) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     final spent = d.spent[cat] ?? 0;
     final ratio = budgetRatio(spent, limit);
@@ -288,7 +295,9 @@ class _BudgetScreenState extends State<BudgetScreen> {
               Text(cat,
                   style: const TextStyle(
                       fontWeight: FontWeight.w700, fontSize: 15)),
-              Text('${ksh(spent)} of ${ksh(limit)}',
+              Text(
+                  s.f('budget.spentOf',
+                      {'spent': ksh(spent), 'limit': ksh(limit)}),
                   style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5)),
             ]),
           ),
@@ -297,16 +306,21 @@ class _BudgetScreenState extends State<BudgetScreen> {
             decoration: BoxDecoration(
                 color: color.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(20)),
-            child: Text(ratio >= 1 ? 'Over' : '${(ratio * 100).round()}%',
+            child: Text(
+                ratio >= 1
+                    ? s.t('budget.overBadge')
+                    : '${(ratio * 100).round()}%',
                 style: TextStyle(
                     color: color, fontWeight: FontWeight.w800, fontSize: 12)),
           ),
           PopupMenuButton<String>(
             onSelected: (v) =>
                 v == 'edit' ? _edit(d, category: cat) : _remove(cat),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'edit', child: Text('Edit limit')),
-              PopupMenuItem(value: 'del', child: Text('Remove')),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                  value: 'edit', child: Text(s.t('budget.editLimit'))),
+              PopupMenuItem(
+                  value: 'del', child: Text(s.t('budget.removeMenuItem'))),
             ],
           ),
         ]),
@@ -317,8 +331,8 @@ class _BudgetScreenState extends State<BudgetScreen> {
           alignment: Alignment.centerLeft,
           child: Text(
               left >= 0
-                  ? '${ksh(left)} remaining'
-                  : '${ksh(-left)} over the limit',
+                  ? s.f('budget.remaining', {'amount': ksh(left)})
+                  : s.f('budget.overLimit', {'amount': ksh(-left)}),
               style: TextStyle(
                   fontSize: 12,
                   color: left >= 0 ? cs.onSurfaceVariant : color,
@@ -365,10 +379,11 @@ class _BudgetDialogState extends State<_BudgetDialog> {
   }
 
   void _save() {
+    final s = AppStrings.of(context);
     final v = double.tryParse(_amount.text.replaceAll(',', '').trim());
     if (_cat == null) return;
     if (v == null || v <= 0) {
-      setState(() => _error = 'Enter an amount above 0');
+      setState(() => _error = s.t('budget.dialogError'));
       return;
     }
     Navigator.pop(context, (_cat!, v));
@@ -376,13 +391,14 @@ class _BudgetDialogState extends State<_BudgetDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final editing = widget.category != null && !widget.fixedCategory;
     return AlertDialog(
-      title: Text(editing ? 'Edit budget' : 'New budget'),
+      title: Text(editing ? s.t('budget.dialogEdit') : s.t('budget.dialogNew')),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           if (widget.options.isEmpty)
-            const Text('Every category already has a budget.')
+            Text(s.t('budget.dialogAllCategorised'))
           else if (editing || widget.fixedCategory)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -397,7 +413,8 @@ class _BudgetDialogState extends State<_BudgetDialog> {
             DropdownButtonFormField<String>(
               initialValue: _cat,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Category'),
+              decoration:
+                  InputDecoration(labelText: s.t('budget.dialogCategory')),
               items: [
                 for (final c in widget.options)
                   DropdownMenuItem(
@@ -420,7 +437,7 @@ class _BudgetDialogState extends State<_BudgetDialog> {
             ],
             autofocus: widget.options.length == 1 || editing,
             decoration: InputDecoration(
-              labelText: 'Monthly limit',
+              labelText: s.t('budget.dialogLimit'),
               prefixText: 'KSh ',
               errorText: _error,
             ),
@@ -430,11 +447,13 @@ class _BudgetDialogState extends State<_BudgetDialog> {
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel')),
+          onPressed: () => Navigator.pop(context),
+          child: Text(s.t('budget.dialogCancel')),
+        ),
         FilledButton(
-            onPressed: widget.options.isEmpty ? null : _save,
-            child: const Text('Save')),
+          onPressed: widget.options.isEmpty ? null : _save,
+          child: Text(s.t('budget.dialogSave')),
+        ),
       ],
     );
   }

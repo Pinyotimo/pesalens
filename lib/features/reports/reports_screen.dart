@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import '../../core/categories.dart';
 import '../../core/format.dart';
+import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
@@ -12,7 +13,11 @@ import 'report_service.dart';
 
 class ReportsScreen extends StatefulWidget {
   final AppDb db;
-  const ReportsScreen({super.key, required this.db});
+
+  /// Optional seam for tests and embedders that need a different data source.
+  final ReportService Function(AppDb)? reportService;
+
+  const ReportsScreen({super.key, required this.db, this.reportService});
 
   @override
   State<ReportsScreen> createState() => _ReportsScreenState();
@@ -24,13 +29,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
   late Future<ReportBundle> _future;
   int _touched = -1;
 
-  static const _names = {
-    ReportPeriod.daily: 'Daily',
-    ReportPeriod.weekly: 'Weekly',
-    ReportPeriod.monthly: 'Monthly',
-    ReportPeriod.quarterly: 'Quarterly',
-    ReportPeriod.semiAnnual: 'Semi-annual',
-    ReportPeriod.annual: 'Annual',
+  static const _nameKeys = {
+    ReportPeriod.daily: 'reports.daily',
+    ReportPeriod.weekly: 'reports.weekly',
+    ReportPeriod.monthly: 'reports.monthly',
+    ReportPeriod.quarterly: 'reports.quarterly',
+    ReportPeriod.semiAnnual: 'reports.semiAnnual',
+    ReportPeriod.annual: 'reports.annual',
   };
 
   @override
@@ -41,7 +46,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   void _reload() {
     _touched = -1;
-    _future = ReportService(widget.db).load(_period, _anchor);
+    final service = widget.reportService ?? ReportService.new;
+    _future = service(widget.db).load(_period, _anchor);
+  }
+
+  void _retry() {
+    _touched = -1;
+    setState(() {
+      final service = widget.reportService ?? ReportService.new;
+      _future = service(widget.db).load(_period, _anchor);
+    });
   }
 
   void _go(int n) => setState(() {
@@ -55,12 +69,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
   }
 
-  String _delta(double now, double before) {
+  String _delta(AppStrings str, double now, double before) {
     if (before == 0) {
       return '';
     }
     final pct = (now - before) / before * 100;
-    return '${pct >= 0 ? '▲' : '▼'} ${pct.abs().toStringAsFixed(0)}% spending vs previous';
+    return '${pct >= 0 ? '▲' : '▼'} '
+        '${str.f('reports.delta', {'pct': pct.abs().toStringAsFixed(0)})}';
   }
 
   String _trendPeriodLabel() => switch (_period) {
@@ -73,13 +88,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final str = AppStrings.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Reports'),
+        title: Text(str.t('reports.title')),
         actions: [
           IconButton(
               icon: const Icon(Icons.sms_rounded),
-              tooltip: 'Import M-Pesa SMS',
+              tooltip: str.t('reports.importTooltip'),
               onPressed: _import),
         ],
       ),
@@ -90,11 +106,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
             if (snap.connectionState != ConnectionState.done) {
               return const Center(child: CircularProgressIndicator());
             }
-            if (snap.hasError) return Center(child: Text('${snap.error}'));
+            if (snap.hasError) {
+              return ScreenError(
+                message: str.t('reports.loadError'),
+                onRetry: _retry,
+              );
+            }
             final b = snap.data!;
             final s = b.current;
             final cats = s.byCategory.entries.toList();
-            final delta = _delta(s.expenses, b.previous.expenses);
+            final delta = _delta(str, s.expenses, b.previous.expenses);
 
             return LayoutBuilder(builder: (context, c) {
               final wide = c.maxWidth >= Breakpoints.compact;
@@ -117,7 +138,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
                             child: ChoiceChip(
-                              label: Text(_names[p]!),
+                              label: Text(str.t(_nameKeys[p]!)),
                               selected: _period == p,
                               onSelected: (_) => setState(() {
                                 _period = p;
@@ -133,7 +154,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   stagger(Row(children: [
                     IconButton.filledTonal(
                         icon: const Icon(Icons.chevron_left_rounded),
-                        tooltip: 'Previous',
+                        tooltip: str.t('reports.previous'),
                         onPressed: () => _go(-1)),
                     Expanded(
                       child: AnimatedSwitcher(
@@ -146,7 +167,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ),
                     IconButton.filledTonal(
                         icon: const Icon(Icons.chevron_right_rounded),
-                        tooltip: 'Next',
+                        tooltip: str.t('reports.next'),
                         onPressed: () => _go(1)),
                   ])),
                   const SizedBox(height: 12),
@@ -154,7 +175,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Net balance',
+                          Text(str.t('reports.netBalance'),
                               style: TextStyle(
                                   color: Colors.white.withValues(alpha: 0.85))),
                           const SizedBox(height: 4),
@@ -185,17 +206,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
                             Expanded(
                                 child: HeroStat(
                                     icon: Icons.south_west_rounded,
-                                    label: 'Income',
+                                    label: str.t('reports.income'),
                                     value: s.income)),
                             Expanded(
                                 child: HeroStat(
                                     icon: Icons.north_east_rounded,
-                                    label: 'Spent',
+                                    label: str.t('reports.spent'),
                                     value: s.expenses)),
                             Expanded(
                                 child: HeroStat(
                                     icon: Icons.receipt_rounded,
-                                    label: 'Fees',
+                                    label: str.t('reports.fees'),
                                     value: s.fees)),
                           ]),
                         ]),
@@ -218,11 +239,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('Fees & Fuliza',
+                              Text(str.t('reports.feesCard'),
                                   style:
                                       TextStyle(fontWeight: FontWeight.w700)),
                               Text(
-                                  '${ksh(s.fees)} in fees · breakdown and Fuliza detail',
+                                  str.f('reports.feesCardBody',
+                                      {'amount': ksh(s.fees)}),
                                   style: TextStyle(
                                       fontSize: 12.5,
                                       color: Theme.of(context)
@@ -234,20 +256,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ]),
                   )),
                   if (cats.isEmpty)
-                    stagger(const Padding(
+                    stagger(Padding(
                       padding: EdgeInsets.only(top: 24),
                       child: EmptyState(
                         icon: Icons.donut_large_rounded,
-                        title: 'No spending in this period',
-                        message:
-                            'Try another period, or import your M-Pesa messages.',
+                        title: str.t('reports.noSpendingTitle'),
+                        message: str.t('reports.noSpendingBody'),
                       ),
                     ))
                   else ...[
                     stagger(ChartCard(
-                      title: 'Spending by category',
-                      subtitle: 'Tap a slice or a row to inspect it',
-                      semanticsLabel: 'Spending by category, '
+                      title: str.t('reports.donutTitle'),
+                      subtitle: str.t('reports.donutSubtitle'),
+                      semanticsLabel: '${str.t('reports.donutTitle')}, '
                           'total ${ksh(s.expenses)}. '
                           '${cats.map((e) => '${e.key} ${ksh(e.value)}').join('. ')}.',
                       chart: wide
@@ -264,7 +285,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
                               const SizedBox(height: 8),
                               legend,
                             ]),
-                      columns: const ['Category', 'Amount', 'Share'],
+                      columns: [
+                        str.t('reports.colCategory'),
+                        str.t('reports.colAmount'),
+                        str.t('reports.colShare'),
+                      ],
                       rows: [
                         for (final e in cats)
                           [
@@ -275,23 +300,28 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       ],
                     )),
                     stagger(ChartCard(
-                      title: 'Spending trend',
-                      subtitle: 'Spending per ${_trendPeriodLabel()}',
-                      semanticsLabel: 'Spending trend. '
+                      title: str.t('reports.trendTitle'),
+                      subtitle: str.f('reports.trendSubtitle',
+                          {'unit': _trendPeriodLabel()}),
+                      semanticsLabel:
+                          '${str.t('reports.trendTitle')} ${str.t('reports.colSpent')}: '
                           '${b.trend.map((p) => '${p.label} ${ksh(p.spent)}').join('. ')}.',
                       chart: SizedBox(
                         height: 190,
                         child: _trend(context, b.trend),
                       ),
-                      columns: const ['Period', 'Spent'],
+                      columns: [
+                        str.t('reports.colPeriod'),
+                        str.t('reports.colSpent')
+                      ],
                       rows: [
                         for (final p in b.trend) [p.label, ksh(p.spent)],
                       ],
                     )),
                     stagger(ChartCard(
-                      title: 'Top payees',
-                      subtitle: 'Tap a row to inspect its share',
-                      semanticsLabel: 'Top payees. '
+                      title: str.t('reports.payeesTitle'),
+                      subtitle: str.t('reports.payeesSubtitle'),
+                      semanticsLabel: '${str.t('reports.payeesTitle')} '
                           '${s.topPayees.map((e) => '${e.key} ${ksh(e.value)}').join('. ')}.',
                       chart: Column(
                         children: [
@@ -300,7 +330,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                 s.topPayees.first.value),
                         ],
                       ),
-                      columns: const ['#', 'Payee', 'Amount', 'Share'],
+                      columns: [
+                        str.t('reports.colRank'),
+                        str.t('reports.colPayee'),
+                        str.t('reports.colAmount'),
+                        str.t('reports.colShare'),
+                      ],
                       rows: [
                         for (var k = 0; k < s.topPayees.length; k++)
                           [
@@ -323,6 +358,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   Widget _donut(
       BuildContext context, List<MapEntry<String, double>> cats, double total) {
+    final str = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     final sel = _touched >= 0 && _touched < cats.length ? cats[_touched] : null;
     return SizedBox(
@@ -353,7 +389,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ),
         IgnorePointer(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(sel?.key ?? 'Total spent',
+            Text(sel?.key ?? str.t('reports.totalSpent'),
                 style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
             const SizedBox(height: 2),
             AnimatedMoney(
@@ -364,7 +400,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ?.copyWith(fontWeight: FontWeight.w800)),
             if (sel != null)
               Text(
-                  '${(sel.value / total * 100).toStringAsFixed(0)}% of spending',
+                  str.f('reports.percentOfSpent', {
+                    'percent': (sel.value / total * 100).toStringAsFixed(0),
+                  }),
                   style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
           ]),
         ),

@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import '../../core/format.dart';
+import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
@@ -47,17 +48,18 @@ class _FeesScreenState extends State<FeesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const periods = {
-      ReportPeriod.daily: 'Daily',
-      ReportPeriod.weekly: 'Weekly',
-      ReportPeriod.monthly: 'Monthly',
-      ReportPeriod.quarterly: 'Quarterly',
-      ReportPeriod.semiAnnual: 'Semi-annual',
-      ReportPeriod.annual: 'Annual',
+    final l10n = AppStrings.of(context);
+    final periods = {
+      ReportPeriod.daily: l10n.t('reports.daily'),
+      ReportPeriod.weekly: l10n.t('reports.weekly'),
+      ReportPeriod.monthly: l10n.t('reports.monthly'),
+      ReportPeriod.quarterly: l10n.t('reports.quarterly'),
+      ReportPeriod.semiAnnual: l10n.t('reports.semiAnnual'),
+      ReportPeriod.annual: l10n.t('reports.annual'),
     };
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Fees & Fuliza')),
+      appBar: AppBar(title: Text(l10n.t('fees.title'))),
       body: ContentWidth(
         child: FutureBuilder<_FeesData>(
           future: _future,
@@ -65,7 +67,12 @@ class _FeesScreenState extends State<FeesScreen> {
             if (snap.connectionState != ConnectionState.done) {
               return const Center(child: CircularProgressIndicator());
             }
-            if (snap.hasError) return Center(child: Text('${snap.error}'));
+            if (snap.hasError) {
+              return ScreenError(
+                message: l10n.t('fees.loadError'),
+                onRetry: () => setState(() => _future = _load()),
+              );
+            }
             final data = snap.data!;
             final s = data.summary;
             final byCategory = s.feesByCategory.entries.toList()
@@ -101,7 +108,7 @@ class _FeesScreenState extends State<FeesScreen> {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Fees paid',
+                        Text(l10n.t('fees.feesPaid'),
                             style: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.85))),
                         const SizedBox(height: 4),
@@ -120,12 +127,12 @@ class _FeesScreenState extends State<FeesScreen> {
                           Expanded(
                               child: HeroStat(
                                   icon: Icons.receipt_long_rounded,
-                                  label: 'Average fee',
+                                  label: l10n.t('fees.averageFee'),
                                   value: s.averageFee)),
                           Expanded(
                               child: HeroStat(
                                   icon: Icons.label_rounded,
-                                  label: 'With fees',
+                                  label: l10n.t('fees.withFees'),
                                   value: s.withFees.toDouble())),
                         ]),
                       ]),
@@ -134,8 +141,11 @@ class _FeesScreenState extends State<FeesScreen> {
                 Row(children: [
                   Expanded(
                     child: SoftCard(
-                      child: _stat(Icons.savings_rounded, 'Fuliza interest',
-                          ksh(s.fulizaInterest), s.fulizaCount),
+                      child: _stat(
+                          Icons.savings_rounded,
+                          l10n.t('fees.fulizaInterest'),
+                          ksh(s.fulizaInterest),
+                          s.fulizaCount),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -143,29 +153,29 @@ class _FeesScreenState extends State<FeesScreen> {
                     child: SoftCard(
                       child: _stat(
                           Icons.account_balance_rounded,
-                          'Fuliza borrowed',
+                          l10n.t('fees.fulizaBorrowed'),
                           ksh(s.fulizaPrincipal),
                           s.fulizaCount),
                     ),
                   ),
                 ]),
                 const SizedBox(height: 20),
-                SectionHeader('Fees by category'),
+                SectionHeader(l10n.t('fees.byCategory')),
                 if (byCategory.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Text('No fees in this period.',
+                    child: Text(l10n.t('fees.noFees'),
                         style: TextStyle(color: Colors.black54)),
                   )
                 else
                   for (final e in byCategory)
                     _barRow(e.key, e.value, s.totalFees,
                         AppColors.warning(context)),
-                SectionHeader('Fees by type'),
+                SectionHeader(l10n.t('fees.byType')),
                 for (final e in byType)
                   _barRow(e.key, e.value, s.totalFees, AppColors.brand),
                 if (s.dailyFees.any((v) => v > 0)) ...[
-                  const SectionHeader('Daily fees'),
+                  SectionHeader(l10n.t('fees.daily')),
                   SoftCard(
                     padding: const EdgeInsets.fromLTRB(12, 20, 16, 12),
                     child:
@@ -181,6 +191,7 @@ class _FeesScreenState extends State<FeesScreen> {
   }
 
   Widget _stat(IconData icon, String label, String value, int count) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -192,7 +203,9 @@ class _FeesScreenState extends State<FeesScreen> {
         const SizedBox(height: 2),
         Text(label,
             style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
-        Text('$count Fuliza ${count == 1 ? 'transaction' : 'transactions'}',
+        Text(
+            s.f(count == 1 ? 'fees.fulizaCountOne' : 'fees.fulizaCountMany',
+                {'count': '$count'}),
             style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
       ],
     );
@@ -224,6 +237,7 @@ class _FeesScreenState extends State<FeesScreen> {
   }
 
   Widget _dailyChart(List<double> values) {
+    final l10n = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     final max = values.fold<double>(0, (m, v) => v > m ? v : m);
     final maxY = max <= 0 ? 1.0 : max * 1.15;
@@ -296,7 +310,10 @@ class _FeesScreenState extends State<FeesScreen> {
           touchTooltipData: BarTouchTooltipData(
             getTooltipColor: (_) => cs.inverseSurface,
             getTooltipItem: (group, gi, rod, ri) => BarTooltipItem(
-              'Day ${gi + 1}: ${ksh(rod.toY)}',
+              l10n.f('fees.dayLabel', {
+                'n': '${gi + 1}',
+                'amount': ksh(rod.toY),
+              }),
               TextStyle(color: cs.onInverseSurface, fontSize: 12),
             ),
           ),

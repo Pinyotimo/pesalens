@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/localization.dart';
 import '../../core/profile.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -63,9 +64,10 @@ class _AboutScreenState extends State<AboutScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('About')),
+      appBar: AppBar(title: Text(s.t('about.title'))),
       body: ContentWidth(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
@@ -106,8 +108,7 @@ class _AboutScreenState extends State<AboutScreen> {
                                 ),
                               ),
                               Text(
-                                'Offline-first M-Pesa money, budgets and NSE '
-                                'market watch.',
+                                s.t('about.tagline'),
                                 style: TextStyle(
                                   color: Colors.white.withValues(alpha: 0.88),
                                   fontSize: 13,
@@ -122,11 +123,13 @@ class _AboutScreenState extends State<AboutScreen> {
                     const SizedBox(height: 18),
                     Row(
                       children: [
-                        _AboutChip(Icons.offline_bolt_rounded, 'On device'),
+                        _AboutChip(Icons.offline_bolt_rounded,
+                            s.t('about.chipDevice')),
                         const SizedBox(width: 8),
-                        _AboutChip(Icons.lock_outline_rounded, 'No account'),
+                        _AboutChip(Icons.lock_outline_rounded,
+                            s.t('about.chipNoAccount')),
                         const SizedBox(width: 8),
-                        _AboutChip(Icons.sms_rounded, 'M-Pesa'),
+                        _AboutChip(Icons.sms_rounded, s.t('about.chipMpesa')),
                       ],
                     ),
                   ],
@@ -140,7 +143,7 @@ class _AboutScreenState extends State<AboutScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Why Pesa Planner',
+                    Text(s.t('about.whyHeading'),
                         style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 10),
                     const WhyPesaPlannerSection(showHeading: false),
@@ -155,32 +158,27 @@ class _AboutScreenState extends State<AboutScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Privacy and data',
+                    Text(s.t('about.privacyHeading'),
                         style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 6),
                     _aboutLine(
                       Icons.storage,
-                      'Stored on this device',
-                      'Transactions, budgets, categories and settings live in a '
-                          'local database on your phone.',
+                      s.t('about.privacy.storedTitle'),
+                      s.t('about.privacy.storedBody'),
                     ),
                     _aboutLine(
                       Icons.person_outline_rounded,
-                      'No account',
-                      'There is no sign-in and no profile account. Your data is '
-                          'not tied to a server.',
+                      s.t('about.privacy.noAccountTitle'),
+                      s.t('about.privacy.noAccountBody'),
                     ),
                     _aboutLine(
                       Icons.cloud_off_rounded,
-                      'No uploads',
-                      'SMS is parsed on the device. AI is optional and off unless '
-                          'you explicitly turn it on; this app never sends data for '
-                          'the local insights on Home.',
+                      s.t('about.privacy.noUploadsTitle'),
+                      s.t('about.privacy.noUploadsBody'),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Uninstalling the app removes its local database. Export a '
-                      'backup first if you want to keep your data.',
+                      s.t('about.privacy.note'),
                       style: TextStyle(
                         fontSize: 12,
                         color: cs.onSurfaceVariant,
@@ -198,26 +196,23 @@ class _AboutScreenState extends State<AboutScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Permissions',
+                    Text(s.t('about.permissionsHeading'),
                         style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 6),
                     _aboutLine(
                       Icons.sms_outlined,
-                      'SMS (optional)',
-                      'Requested only if you choose to import messages. If you '
-                          'decline, you can still add transactions manually or '
-                          'import a CSV statement from More > M-Pesa Messages.',
+                      s.t('about.permissions.smsTitle'),
+                      s.t('about.permissions.smsBody'),
                     ),
                     _aboutLine(
                       Icons.notifications_active_outlined,
-                      'Notifications (optional)',
-                      'Budget alerts and summaries, only if you enable them.',
+                      s.t('about.permissions.notificationsTitle'),
+                      s.t('about.permissions.notificationsBody'),
                     ),
                     _aboutLine(
                       Icons.lock_outline_rounded,
-                      'App lock (planned)',
-                      'Optional biometric/PIN protection is not part of this '
-                          'build. No lock control is shown because it is not enabled.',
+                      s.t('about.permissions.lockTitle'),
+                      s.t('about.permissions.lockBody'),
                     ),
                   ],
                 ),
@@ -240,13 +235,12 @@ class _AboutScreenState extends State<AboutScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Replay onboarding',
+                          Text(s.t('about.replayTitle'),
                               style:
                                   const TextStyle(fontWeight: FontWeight.w700)),
                           const SizedBox(height: 2),
                           Text(
-                            'Run the first-run flow again. Your name, budgets '
-                            'and data stay.',
+                            s.t('about.replayBody'),
                             style: TextStyle(
                                 fontSize: 12.5, color: cs.onSurfaceVariant),
                           ),
@@ -261,7 +255,7 @@ class _AboutScreenState extends State<AboutScreen> {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'Pesa Planner $_appVersion · Made for M-Pesa users in Kenya.',
+                s.f('about.footer', {'version': _appVersion}),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
               ),

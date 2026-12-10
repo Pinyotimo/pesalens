@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/format.dart';
+import '../../core/localization.dart';
 import '../../core/models/mpesa_transaction.dart';
 import '../../data/database.dart';
 
@@ -82,10 +83,11 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
 
   Future<void> _save() async {
     if (_saving) return;
+    final s = AppStrings.of(context);
     final amount = double.tryParse(_amount.text.replaceAll(',', '').trim());
     if (amount == null || amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter an amount greater than zero.')),
+        SnackBar(content: Text(s.t('quickadd.amountError'))),
       );
       return;
     }
@@ -110,19 +112,24 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
     setState(() => _saving = false);
     if (!inserted) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('That entry already exists.')),
+        SnackBar(content: Text(s.t('quickadd.duplicate'))),
       );
       return;
     }
     Navigator.of(context).pop();
     messenger.showSnackBar(
-      SnackBar(content: Text('Added ${ksh(amount)} to $category')),
+      SnackBar(
+        content: Text(
+          s.f('quickadd.added', {'amount': ksh(amount), 'category': category}),
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final s = AppStrings.of(context);
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
@@ -138,12 +145,12 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Quick add',
+                        s.t('quickadd.title'),
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Close',
+                      tooltip: s.t('quickadd.close'),
                       icon: const Icon(Icons.close_rounded),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
@@ -151,16 +158,16 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                 ),
                 const SizedBox(height: 12),
                 SegmentedButton<bool>(
-                  segments: const [
+                  segments: [
                     ButtonSegment(
                       value: false,
-                      icon: Icon(Icons.south_west_rounded),
-                      label: Text('Expense'),
+                      icon: const Icon(Icons.south_west_rounded),
+                      label: Text(s.t('quickadd.expense')),
                     ),
                     ButtonSegment(
                       value: true,
-                      icon: Icon(Icons.north_east_rounded),
-                      label: Text('Income'),
+                      icon: const Icon(Icons.north_east_rounded),
+                      label: Text(s.t('quickadd.income')),
                     ),
                   ],
                   selected: {_isIncome},
@@ -173,8 +180,8 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                   controller: _amount,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'Amount',
+                  decoration: InputDecoration(
+                    labelText: s.t('quickadd.amount'),
                     prefixText: 'KSh ',
                     hintText: '0',
                     border: OutlineInputBorder(),
@@ -184,9 +191,9 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _note,
-                  decoration: const InputDecoration(
-                    labelText: 'Note (optional)',
-                    hintText: 'What was this for?',
+                  decoration: InputDecoration(
+                    labelText: s.t('quickadd.note'),
+                    hintText: s.t('quickadd.noteHint'),
                     border: OutlineInputBorder(),
                   ),
                   textInputAction: TextInputAction.done,
@@ -195,8 +202,8 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   value: _category,
-                  decoration: const InputDecoration(
-                    labelText: 'Category',
+                  decoration: InputDecoration(
+                    labelText: s.t('quickadd.category'),
                     border: OutlineInputBorder(),
                   ),
                   items: [
@@ -220,12 +227,13 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.add_rounded),
-                  label: Text(_saving ? 'Adding…' : 'Add transaction'),
+                  label: Text(_saving
+                      ? s.t('quickadd.adding')
+                      : s.t('quickadd.addTransaction')),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Saved on this device. Learned rules and locked transactions '
-                  'are never changed.',
+                  s.t('quickadd.privacy'),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 11.5,

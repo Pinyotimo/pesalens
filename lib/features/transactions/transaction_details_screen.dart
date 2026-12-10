@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../core/bucket.dart';
 import '../../core/categories.dart';
 import '../../core/format.dart';
+import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
@@ -53,6 +54,7 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
   }
 
   Future<void> _editTags() async {
+    final s = AppStrings.of(context);
     final changed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -60,13 +62,13 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
       builder: (ctx) => TagPickerSheet(
         db: widget.db,
         codes: [_tx.code],
-        title: 'Tags',
+        title: s.t('txdetails.tags'),
       ),
     );
     if (!mounted) return;
     final tags = await widget.db.tagsForTransaction(_tx.code);
     if (mounted) setState(() => _tags = tags);
-    if (changed == true) _say('Tags updated');
+    if (changed == true) _say(s.t('txdetails.tagsUpdated'));
   }
 
   void _say(String msg) => ScaffoldMessenger.of(context)
@@ -76,6 +78,7 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
   // ── Category ────────────────────────────────────────────────────────────
 
   Future<void> _changeCategory() async {
+    final s = AppStrings.of(context);
     final choice = await pickCategory(
       context,
       widget.db,
@@ -91,7 +94,7 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
     if (similar.isEmpty) {
       await widget.db.setCategoryOnly(_tx.code, choice.category);
       await _reload();
-      _say('Category changed to ${choice.category}');
+      _say(s.f('txdetails.categoryChanged', {'category': choice.category}));
       return;
     }
 
@@ -99,16 +102,19 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
     final updateAll = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Update Category'),
-        content: Text('Found $n similar transaction${n == 1 ? '' : 's'}. '
-            'Would you like to apply this category to all of them?'),
+        title: Text(s.t('txdetails.updateCategory')),
+        content: Text(
+          n == 1
+              ? s.f('txdetails.similarOne', {'n': '$n'})
+              : s.f('txdetails.similarMany', {'n': '$n'}),
+        ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('No, just this one')),
+              child: Text(s.t('txdetails.noJustThisOne'))),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Yes, update all')),
+              child: Text(s.t('txdetails.yesUpdateAll'))),
         ],
       ),
     );
@@ -118,17 +124,21 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
       final count =
           await widget.db.setCategoryForPayee(_tx.code, choice.category);
       await _reload();
-      _say('$count transactions set to ${choice.category}');
+      _say(
+        s.f('txdetails.updatedAll',
+            {'n': '$count', 'category': choice.category}),
+      );
     } else {
       await widget.db.setCategoryOnly(_tx.code, choice.category);
       await _reload();
-      _say('Category changed to ${choice.category}');
+      _say(s.f('txdetails.categoryChanged', {'category': choice.category}));
     }
   }
 
   // ── Bucket ──────────────────────────────────────────────────────────────
 
   Future<void> _changeBucket() async {
+    final s = AppStrings.of(context);
     final picked = await showModalBottomSheet<String>(
       context: context,
       constraints: const BoxConstraints(maxWidth: 560),
@@ -138,7 +148,8 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text('Bucket', style: Theme.of(ctx).textTheme.titleLarge),
+              child: Text(s.t('txdetails.bucket'),
+                  style: Theme.of(ctx).textTheme.titleLarge),
             ),
           ),
           for (final b in Bucket.all)
@@ -162,16 +173,18 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
     if (picked == null || picked == _tx.bucket || !mounted) return;
     await widget.db.setBucket(_tx.code, picked);
     await _reload();
-    _say('Moved to ${Bucket.label(picked)}. Reports and budgets updated.');
+    _say(s.f('txdetails.movedTo', {'bucket': Bucket.label(picked)}));
   }
 
   // ── Description, copy, delete ───────────────────────────────────────────
 
   Future<void> _editDescription() async {
+    final s = AppStrings.of(context);
     final text = await showDialog<String>(
       context: context,
-      builder: (_) =>
-          _DescriptionDialog(initial: _tx.note ?? _autoDescription(_tx)),
+      builder: (_) => _DescriptionDialog(
+        initial: _tx.note ?? _autoDescription(s, _tx),
+      ),
     );
     if (text == null || !mounted) return;
     await widget.db.setNote(_tx.code, text);
@@ -179,15 +192,16 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
   }
 
   Future<void> _copyCode() async {
+    final s = AppStrings.of(context);
     await Clipboard.setData(ClipboardData(text: _tx.code));
-    if (mounted) _say('Transaction code copied');
+    if (mounted) _say(s.t('txdetails.codeCopied'));
   }
 
   Future<void> _delete() async {
+    final s = AppStrings.of(context);
     final ok = await confirm(context,
-        title: 'Delete transaction?',
-        message: 'It will be removed from your reports and budgets, and '
-            'skipped on future imports.');
+        title: s.t('txdetails.deleteTitle'),
+        message: s.t('txdetails.deleteBody'));
     if (!ok || !mounted) return;
     await widget.db.deleteTransaction(_tx.code);
     if (mounted) Navigator.pop(context, true);
@@ -195,19 +209,23 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
 
   // ── Presentation helpers ────────────────────────────────────────────────
 
-  static String _autoDescription(TxRow r) {
+  static String _autoDescription(AppStrings s, TxRow r) {
     final who = r.counterparty ?? 'unknown';
     return switch (r.type) {
-      'received' => 'Received from $who',
-      'sent' => 'Sent to $who',
-      'paybill' =>
-        'Paid to $who${r.account != null ? ' · Account ${r.account}' : ''}',
-      'till' => 'Paid to $who',
-      'withdraw' => 'Cash withdrawal at $who',
-      'deposit' => 'Cash deposit at $who',
-      'airtime' => 'Airtime purchase',
-      'fuliza' => 'Fuliza M-PESA',
-      'transfer' => 'Transfer with $who',
+      'received' => s.f('txdetails.receivedFrom', {'who': who}),
+      'sent' => s.f('txdetails.sentTo', {'who': who}),
+      'paybill' => r.account == null
+          ? s.f('txdetails.paidTo', {'who': who})
+          : s.f('txdetails.paidToAccount', {
+              'who': who,
+              'account': r.account!,
+            }),
+      'till' => s.f('txdetails.paidTo', {'who': who}),
+      'withdraw' => s.f('txdetails.cashWithdrawal', {'who': who}),
+      'deposit' => s.f('txdetails.cashDeposit', {'who': who}),
+      'airtime' => s.t('txdetails.airtime'),
+      'fuliza' => s.t('txdetails.fuliza'),
+      'transfer' => s.f('txdetails.transfer', {'who': who}),
       _ => r.type,
     };
   }
@@ -235,6 +253,7 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final s = AppStrings.of(context);
     final inflow = isInflowType(_tx.type);
     final amountColor =
         inflow ? AppColors.income(context) : AppColors.expense(context);
@@ -247,10 +266,10 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Transaction Details'),
+          title: Text(s.t('txdetails.title')),
           actions: [
             IconButton(
-              tooltip: 'Delete transaction',
+              tooltip: s.t('txdetails.delete'),
               icon: Icon(Icons.delete_outline_rounded, color: cs.error),
               onPressed: _delete,
             ),
@@ -296,7 +315,7 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                       children: [
                         _Pill(Bucket.label(_tx.bucket),
                             _bucketColor(context, _tx.bucket)),
-                        _Pill('SMS Import', cs.primary),
+                        _Pill(s.t('txdetails.smsImport'), cs.primary),
                         _Pill(_sourceLabel(_tx.source), AppColors.chart[2]),
                       ],
                     ),
@@ -312,26 +331,26 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                   child: Column(children: [
                     _Row(
                       icon: Icons.person_outline_rounded,
-                      label: 'Party',
+                      label: s.t('txdetails.party'),
                       value: _tx.counterparty ?? '—',
                     ),
                     _Row(
                       icon: Icons.notes_rounded,
-                      label: 'Description',
-                      value: _tx.note ?? _autoDescription(_tx),
+                      label: s.t('txdetails.description'),
+                      value: _tx.note ?? _autoDescription(s, _tx),
                       onTap: _editDescription,
                       trailing: Icon(Icons.edit_outlined,
                           size: 18, color: cs.outline),
                     ),
                     _Row(
                       icon: Icons.schedule_rounded,
-                      label: 'Date & Time',
+                      label: s.t('txdetails.datetime'),
                       value: _when(_tx.timestamp),
                     ),
                     _Row(
                       icon: categoryIcon(_tx.category),
                       iconColor: catColor,
-                      label: 'Category',
+                      label: s.t('txdetails.category'),
                       value: _tx.category,
                       onTap: _changeCategory,
                       trailing: Icon(Icons.arrow_drop_down_rounded,
@@ -340,7 +359,7 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                     _Row(
                       icon: Bucket.icon(_tx.bucket),
                       iconColor: _bucketColor(context, _tx.bucket),
-                      label: 'Bucket',
+                      label: s.t('txdetails.bucket'),
                       value: Bucket.label(_tx.bucket),
                       onTap: _changeBucket,
                       trailing: Icon(Icons.chevron_right_rounded,
@@ -349,18 +368,22 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                     _Row(
                       icon: Icons.label_rounded,
                       iconColor: cs.primary,
-                      label: 'Tags',
+                      label: s.t('txdetails.tags'),
                       value: _tags.isEmpty
-                          ? 'Add tags'
-                          : '${_tags.length} tag${_tags.length == 1 ? '' : 's'}',
+                          ? s.t('txdetails.addTags')
+                          : s.pf(_tags.length, 'txdetails.tagOne',
+                              'txdetails.tagMany', {'n': '${_tags.length}'}),
                       valueWidget: _tags.isEmpty
                           ? null
                           : Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                    '${_tags.length} tag'
-                                    '${_tags.length == 1 ? '' : 's'}',
+                                    s.pf(
+                                        _tags.length,
+                                        'txdetails.tagOne',
+                                        'txdetails.tagMany',
+                                        {'n': '${_tags.length}'}),
                                     style: const TextStyle(
                                         fontSize: 15.5,
                                         fontWeight: FontWeight.w600)),
@@ -381,17 +404,17 @@ class _TransactionDetailsScreenState extends State<TransactionDetailsScreen> {
                     ),
                     _Row(
                       icon: Icons.tag_rounded,
-                      label: 'Transaction Code',
+                      label: s.t('txdetails.code'),
                       value: _tx.code,
                       trailing: IconButton(
-                        tooltip: 'Copy code',
+                        tooltip: s.t('txdetails.copyCode'),
                         icon: const Icon(Icons.copy_rounded, size: 20),
                         onPressed: _copyCode,
                       ),
                     ),
                     _Row(
                       icon: Icons.account_balance_wallet_outlined,
-                      label: 'Balance After',
+                      label: s.t('txdetails.balanceAfter'),
                       value: _tx.balance == null ? '—' : ksh2(_tx.balance!),
                       last: true,
                     ),
@@ -426,24 +449,27 @@ class _DescriptionDialogState extends State<_DescriptionDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Description'),
-        content: TextField(
-          controller: _ctrl,
-          autofocus: true,
-          maxLines: 3,
-          maxLength: 120,
-          textCapitalization: TextCapitalization.sentences,
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, _ctrl.text),
-              child: const Text('Save')),
-        ],
-      );
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    return AlertDialog(
+      title: Text(s.t('txdetails.descriptionTitle')),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        maxLines: 3,
+        maxLength: 120,
+        textCapitalization: TextCapitalization.sentences,
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(s.t('txdetails.cancel'))),
+        FilledButton(
+            onPressed: () => Navigator.pop(context, _ctrl.text),
+            child: Text(s.t('txdetails.save'))),
+      ],
+    );
+  }
 }
 
 class _Pill extends StatelessWidget {

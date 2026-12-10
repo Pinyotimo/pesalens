@@ -453,6 +453,8 @@ void main() {
 
       await tester.enterText(
           find.byType(TextField).first, 'https://feed.test/quotes');
+      await tester.ensureVisible(find.text('Save & refresh'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save & refresh'));
       await tester.pumpAndSettle();
 

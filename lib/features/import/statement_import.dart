@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../core/models/mpesa_transaction.dart';
 import '../../data/database.dart';
 import '../categorize/categorizer.dart';
@@ -11,6 +13,64 @@ class StatementFormatException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// Title shown when a PDF statement is picked and can't be imported.
+const String pdfStatementUnsupportedTitle =
+    "PDF statements aren't supported yet";
+
+/// Why a PDF is refused, and what the user can do instead.
+///
+/// PDF text extraction is not dependable on-device: embedded fonts, scanned
+/// pages and encrypted files can all lose or garble text, so importing a PDF
+/// could silently miss or mis-read transactions. The app therefore asks for a
+/// CSV instead of guessing.
+const String pdfStatementUnsupportedMessage =
+    "Pesa Planner can import M-Pesa and bank statements as CSV, but it cannot "
+    'reliably read PDF text on-device. Embedded fonts, scanned pages and '
+    'encrypted files can lose or garble text, so importing a PDF could miss '
+    'or mis-read transactions.\n\n'
+    'To import this statement, export it as CSV first:\n'
+    '1. Open the statement in your M-Pesa or bank app.\n'
+    '2. Choose Export/Download and select CSV (or Save as CSV) if it is '
+    'offered. If your app only offers PDF, open the statement export on your '
+    'bank/website or ask for a CSV statement.\n'
+    '3. Back to the import screen and choose the CSV file instead.\n\n'
+    'Nothing has been imported.';
+
+/// True when [bytes] are a PDF (a %PDF- header preceded only by a BOM or
+/// whitespace within the first 1 KB) or [fileName] ends in .pdf. An explicit
+/// .csv name wins so a "%PDF" note inside a cell can't be mistaken for a PDF.
+///
+/// This is checked before the statement parser so a PDF is never fed to CSV
+/// parsing as text and never partially imported.
+bool looksLikePdfFile({String? fileName, Uint8List? bytes}) {
+  if (fileName != null) {
+    final lower = fileName.toLowerCase();
+    if (lower.endsWith('.pdf')) return true;
+    // Trust an explicit CSV name so a "%PDF" note in a cell can't hijack it.
+    if (lower.endsWith('.csv')) return false;
+  }
+  if (bytes == null || bytes.length < 5) return false;
+  final head = bytes.length < 1024 ? bytes : bytes.sublist(0, 1024);
+  final text = String.fromCharCodes(head);
+  final header = text.indexOf('%PDF-');
+  if (header == -1) return false;
+
+  // Allow a BOM/whitespace preamble, but not arbitrary CSV text before the
+  // header. A file with a different extension and a real PDF header is still
+  // detected; a PDF under another name without a clean preamble falls back to
+  // the parser's "not a CSV" error rather than being misread.
+  for (var i = 0; i < header; i++) {
+    final code = text.codeUnitAt(i);
+    final isPreamble = code == 0xFEFF ||
+        code == 0x20 || // space
+        code == 0x09 || // tab
+        code == 0x0A || // LF
+        code == 0x0D; // CR
+    if (!isPreamble) return false;
+  }
+  return true;
 }
 
 /// One data row of a statement: either a parsed transaction or the raw line
@@ -144,6 +204,9 @@ class StatementCsvParser {
     'debit': 'withdrawn',
     'debited': 'withdrawn',
     'sent': 'withdrawn',
+    'amount': 'amount',
+    'transactionamount': 'amount',
+    'transactionvalue': 'amount',
     'balance': 'balance',
     'balanceksh': 'balance',
     'availbalance': 'balance',
@@ -173,6 +236,14 @@ class StatementCsvParser {
       if (key != null && !indexes.containsKey(key)) indexes[key] = i;
     }
 
+    final hasAmount = indexes.containsKey('amount');
+    final headerHasReceipt = indexes.containsKey('receipt');
+    if (!headerHasReceipt &&
+        (hasAmount ||
+            indexes.containsKey('paidIn') ||
+            indexes.containsKey('withdrawn'))) {
+      return _parseBankRows(lines, headerIndex, indexes, header.length);
+    }
     if (!indexes.containsKey('receipt')) {
       throw const StatementFormatException(
         'No "Receipt No." column found. Export the statement as CSV from the '
@@ -181,10 +252,12 @@ class StatementCsvParser {
         'supported yet, so export or save this one as CSV first.',
       );
     }
-    if (!indexes.containsKey('paidIn') && !indexes.containsKey('withdrawn')) {
+    if (!indexes.containsKey('paidIn') &&
+        !indexes.containsKey('withdrawn') &&
+        !hasAmount) {
       throw const StatementFormatException(
-        'No "Paid In" or "Withdrawn" column found. This does not look like an '
-        'M-Pesa statement CSV.',
+        'No "Paid In", "Withdrawn" or "Amount" column found. This does not '
+        'look like a bank or M-Pesa statement CSV.',
       );
     }
 
@@ -223,43 +296,64 @@ class StatementCsvParser {
       final raw = line.raw;
       final receipt = (cell('receipt') ?? '').toUpperCase();
       final details = cell('details') ?? '';
-      final paid = parseAmount(cell('paidIn'));
-      final withdrawn = parseAmount(cell('withdrawn'));
-      final timestamp = _parseDateTime(cell('time'));
-
-      if (receipt.isEmpty) {
-        rows.add(StatementCsvRow.invalid(
-            raw, 'Missing receipt number', i + 1));
+      if (headerHasReceipt && receipt.isEmpty) {
+        rows.add(StatementCsvRow.invalid(raw, 'Missing receipt number', i + 1));
         continue;
       }
+      final paid = parseAmount(cell('paidIn'));
+      final withdrawn = parseAmount(cell('withdrawn'));
+      final amount = hasAmount ? parseAmount(cell('amount')) : null;
+      final timestamp = _parseDateTime(cell('time'));
+
       if (timestamp == null) {
         rows.add(StatementCsvRow.invalid(
             raw, 'Missing or unreadable completion time', i + 1));
         continue;
       }
 
-      final fromPaidIn = (paid ?? 0) != 0;
-      final signed = fromPaidIn ? paid! : (withdrawn ?? 0);
-      if (signed == 0) {
+      double signed;
+      TxType type;
+      if (indexes.containsKey('paidIn') || indexes.containsKey('withdrawn')) {
+        final fromPaidIn = (paid ?? 0) != 0;
+        signed = fromPaidIn ? paid! : (withdrawn ?? 0);
+        if (signed == 0) {
+          rows.add(StatementCsvRow.invalid(
+              raw, 'No paid-in or withdrawn amount', i + 1));
+          continue;
+        }
+        final agentWithdrawal =
+            RegExp(r'^\s*withdrawn\s+from\b', caseSensitive: false)
+                .hasMatch(details);
+        type = fromPaidIn
+            ? TxType.received
+            : (agentWithdrawal ? TxType.withdraw : TxType.sent);
+      } else if (amount != null) {
+        final bankSigned = _bankSigned(cell('amount'), cell('type'), details);
+        if (bankSigned == 0) {
+          rows.add(StatementCsvRow.invalid(
+              raw, 'No amount or unrecognized direction', i + 1));
+          continue;
+        }
+        signed = bankSigned;
+        type = _bankType(signed, details);
+      } else {
         rows.add(StatementCsvRow.invalid(
-            raw, 'No paid-in or withdrawn amount', i + 1));
+            raw, 'No paid-in, withdrawn or amount column', i + 1));
         continue;
       }
 
-      final agentWithdrawal =
-          RegExp(r'^\s*withdrawn\s+from\b', caseSensitive: false)
-              .hasMatch(details);
+      final code = !headerHasReceipt && receipt.isEmpty
+          ? _bankCode(timestamp, details, signed.abs())
+          : receipt;
       rows.add(StatementCsvRow.parsed(
         MpesaTransaction(
-          code: receipt,
+          code: code,
           // The column decides the direction. An explicit "withdrawn from"
           // line is a cash withdrawal; any other payout is a payment to a
           // recipient, which keeps the categoriser on the payee (Naivas ->
           // Groceries, KPLC -> Utilities) instead of lumping everything into
           // Cash Withdrawal.
-          type: fromPaidIn
-              ? TxType.received
-              : (agentWithdrawal ? TxType.withdraw : TxType.sent),
+          type: type,
           amount: signed.abs(),
           balance: parseAmount(cell('balance')),
           counterparty: _payee(details),
@@ -272,6 +366,152 @@ class StatementCsvParser {
     }
 
     return StatementCsvParseResult(rows, skipped);
+  }
+
+  /// Parses a bank statement that has no receipt number: a signed Amount
+  /// (or Debit/Credit) plus a date and description. Rows get a stable
+  /// synthetic code so re-importing the same file is a duplicate, not a
+  /// second set of transactions.
+  static StatementCsvParseResult _parseBankRows(
+    List<_CsvRow> lines,
+    int headerIndex,
+    Map<String, int> indexes,
+    int headerLength,
+  ) {
+    final rows = <StatementCsvRow>[];
+    var skipped = 0;
+
+    for (var i = headerIndex + 1; i < lines.length; i++) {
+      final line = lines[i];
+      if (line.fields.every((f) => f.trim().isEmpty)) continue;
+
+      if (line.fields.length > headerLength) {
+        rows.add(StatementCsvRow.invalid(
+          line.raw,
+          'Wrong number of columns '
+          '(${line.fields.length}, expected $headerLength)',
+          i + 1,
+        ));
+        continue;
+      }
+
+      String? cell(String key) {
+        final index = indexes[key];
+        if (index == null || index >= line.fields.length) return null;
+        return line.fields[index].trim();
+      }
+
+      final status = cell('status') ?? '';
+      if (status.isNotEmpty && !_isCompleted(status)) {
+        skipped++;
+        continue;
+      }
+
+      final raw = line.raw;
+      final details = cell('details') ?? '';
+      final timestamp = _parseDateTime(cell('time'));
+      if (timestamp == null) {
+        rows.add(StatementCsvRow.invalid(
+            raw, 'Missing or unreadable date/time', i + 1));
+        continue;
+      }
+
+      final paid = parseAmount(cell('paidIn'));
+      final withdrawn = parseAmount(cell('withdrawn'));
+      final amount = parseAmount(cell('amount'));
+      double signed;
+      if (paid != null || withdrawn != null) {
+        signed = (paid ?? 0) != 0 ? paid! : -(withdrawn ?? 0);
+      } else if (amount != null) {
+        signed = _bankSigned(cell('amount'), cell('type'), details);
+      } else {
+        rows.add(StatementCsvRow.invalid(
+            raw, 'No amount or unrecognized direction', i + 1));
+        continue;
+      }
+      if (signed == 0) {
+        rows.add(StatementCsvRow.invalid(
+            raw, 'No amount or unrecognized direction', i + 1));
+        continue;
+      }
+
+      final receipt = (cell('receipt') ?? '').trim();
+      rows.add(StatementCsvRow.parsed(
+        MpesaTransaction(
+          code: receipt.isEmpty
+              ? _bankCode(timestamp, details, signed.abs())
+              : receipt.toUpperCase(),
+          type: _bankType(signed, details),
+          amount: signed.abs(),
+          balance: parseAmount(cell('balance')),
+          counterparty: _payee(details),
+          timestamp: timestamp,
+          raw: raw,
+        ),
+        raw,
+        i + 1,
+      ));
+    }
+
+    return StatementCsvParseResult(rows, skipped);
+  }
+
+  /// Direction for a single bank Amount column. A Type/Dr-Cr column wins;
+  /// otherwise the sign wins, then the wording; a positive unsigned value is
+  /// treated as money in.
+  static double _bankSigned(String? raw, String? type, String details) {
+    final parsed = parseAmount(raw);
+    if (parsed == null || parsed == 0) return 0;
+
+    final t = (type ?? '').toLowerCase();
+    if (t.contains('credit') ||
+        t.contains('paid in') ||
+        t.contains('received') ||
+        t.contains('deposit')) {
+      return parsed.abs();
+    }
+    if (t.contains('debit') ||
+        t.contains('withdrawal') ||
+        t.contains('paid out') ||
+        t.contains('sent')) {
+      return -parsed.abs();
+    }
+
+    final text = raw!.trim();
+    if (text.startsWith('(') || text.startsWith('-')) return -parsed.abs();
+    if (text.startsWith('+')) return parsed.abs();
+
+    final d = details.toLowerCase();
+    if (RegExp(r'\b(withdraw|withdrawn|cash out|paid out|sent|debit|payment)\b')
+        .hasMatch(d)) {
+      return -parsed.abs();
+    }
+    return parsed.abs();
+  }
+
+  static TxType _bankType(double signed, String details) {
+    if (signed >= 0) return TxType.received;
+    final d = details.toLowerCase();
+    if (RegExp(r'\b(withdraw|withdrawn|cash out|agent)\b').hasMatch(d)) {
+      return TxType.withdraw;
+    }
+    return TxType.sent;
+  }
+
+  /// Deterministic, file-stable synthetic receipt for bank rows.
+  static String _bankCode(
+    DateTime timestamp,
+    String details,
+    double amount,
+  ) {
+    final seed = '${timestamp.millisecondsSinceEpoch}|'
+        '${details.toUpperCase()}|${amount.toStringAsFixed(2)}';
+    var hash = 0x811c9dc5;
+    for (final unit in seed.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return 'BANK-${hash.toRadixString(16).padLeft(8, '0')}';
   }
 
   /// Parses a KSh amount, e.g. "1,200.00", "KSh 1,200", "(1,200.00)" or "-500".

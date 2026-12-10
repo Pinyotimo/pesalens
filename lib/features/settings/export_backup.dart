@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart'
@@ -608,7 +609,8 @@ Future<ExportedFile> writeFilteredPdfExport(
               ],
           ],
           border: pw.TableBorder.all(width: 0.5, color: PdfColors.grey400),
-          headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
+          headerStyle:
+              pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
           cellStyle: pw.TextStyle(fontSize: 8),
           columnWidths: {
             0: pw.FixedColumnWidth(60),
@@ -1250,12 +1252,11 @@ class _ExportBackupScreenState extends State<ExportBackupScreen> {
     if (_busy) return;
     final picked = await FilePicker.pickFiles(
       type: FileType.custom,
-      allowedExtensions: const ['csv'],
+      allowedExtensions: const ['csv', 'pdf'],
     );
     if (picked.isEmpty) return;
     final file = picked.single;
-    final path = file.path;
-    if (path == null) return;
+    if (file.path == null) return;
 
     setState(() {
       _busy = true;
@@ -1263,12 +1264,14 @@ class _ExportBackupScreenState extends State<ExportBackupScreen> {
       _statusIsError = false;
     });
     try {
-      final csv = await File(path).readAsString();
+      final bytes = await file.readAsBytes();
+      final csv = utf8.decode(bytes, allowMalformed: true);
       if (!mounted) return;
       await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => StatementPreviewScreen(
           db: widget.db,
           csv: csv,
+          bytes: bytes,
           sourceName: file.name,
           onFinished: (result) {
             if (mounted) setState(() => _lastImport = result);

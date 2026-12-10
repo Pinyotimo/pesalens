@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../core/localization.dart';
 import '../../core/profile.dart';
 import '../../core/security/app_lock_controller.dart';
 import '../../core/theme.dart';
@@ -40,22 +41,6 @@ class WelcomeScreen extends StatefulWidget {
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
   static const int _stepCount = 4;
-  static const List<String> _titles = [
-    'Your money, understood.',
-    'Your data stays on this phone.',
-    'M-Pesa messages, optional',
-    'Make it yours.',
-  ];
-  static const List<String> _subtitles = [
-    'Pesa Planner turns M-Pesa messages into spending, budgets and a clear '
-        'monthly picture.',
-    'No account, no server and no uploads. The optional AI is off unless you '
-        'turn it on.',
-    'Read your messages to import transactions automatically. You can skip '
-        'this and still use every feature.',
-    'Pick a look, add a name and optionally set a monthly budget. Change any '
-        'of it later.',
-  ];
 
   final TextEditingController _name = TextEditingController();
   final TextEditingController _budget = TextEditingController();
@@ -126,6 +111,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   /// replay action instead (About pushes the flow directly with replay: true).
   Widget _alreadyComplete(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final s = AppStrings.of(context);
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
@@ -137,13 +123,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               Icon(Icons.check_circle_rounded, size: 56, color: cs.primary),
               const SizedBox(height: 16),
               Text(
-                'Onboarding complete',
+                s.t('welcome.alreadyTitle'),
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 8),
               Text(
-                'Your name, budgets and data are already set up. You can run '
-                'the first-run flow again whenever you like.',
+                s.t('welcome.alreadyBody'),
                 style: TextStyle(
                   fontSize: 14,
                   height: 1.4,
@@ -154,7 +139,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               FilledButton.icon(
                 onPressed: _replay,
                 icon: const Icon(Icons.replay_rounded),
-                label: const Text('Replay onboarding'),
+                label: Text(s.t('welcome.alreadyReplay')),
               ),
             ],
           ),
@@ -179,6 +164,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     if (!_ready) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
@@ -189,7 +175,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              _topBar(),
+              _topBar(context),
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
@@ -205,8 +191,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         _buildStep(context),
                         const SizedBox(height: 12),
                         Text(
-                          'Private by default. Nothing leaves this phone '
-                          'unless you choose AI.',
+                          s.t('welcome.privateNote'),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 11.5,
@@ -226,14 +211,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     );
   }
 
-  Widget _topBar() {
+  Widget _topBar(BuildContext context) {
+    final s = AppStrings.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
       child: Row(
         children: [
           if (_step > 0)
             IconButton(
-              tooltip: 'Back',
+              tooltip: s.t('welcome.back'),
               style: IconButton.styleFrom(foregroundColor: Colors.white),
               icon: const Icon(Icons.arrow_back_rounded),
               onPressed: _busy ? null : _back,
@@ -242,7 +228,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             const SizedBox(width: 48),
           const SizedBox(width: 8),
           Text(
-            'Step ${_step + 1} of $_stepCount',
+            s.f('welcome.step', {'n': '${_step + 1}', 'total': '$_stepCount'}),
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.88),
               fontSize: 12.5,
@@ -254,7 +240,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             TextButton(
               onPressed: _busy ? null : _skip,
               style: TextButton.styleFrom(foregroundColor: Colors.white),
-              child: const Text('Skip for now'),
+              child: Text(s.t('welcome.skip')),
             )
           else
             const SizedBox(width: 48),
@@ -264,11 +250,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Widget _header() {
+    final s = AppStrings.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          _titles[_step],
+          s.welcomeTitles[_step],
           style: TextStyle(
             color: Colors.white,
             fontSize: 30,
@@ -279,7 +266,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          _subtitles[_step],
+          s.welcomeSubtitles[_step],
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.9),
             fontSize: 14.5,
@@ -314,10 +301,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Widget _bottomBar(BuildContext context) {
+    final s = AppStrings.of(context);
     final granted = _smsStatus == PermissionStatus.granted;
     final label = _step == 2
-        ? (granted ? 'Continue' : 'Continue without SMS')
-        : 'Continue';
+        ? (granted
+            ? s.t('welcome.continue')
+            : s.t('welcome.continueWithoutSms'))
+        : s.t('welcome.continue');
     return SafeArea(
       top: false,
       child: Padding(
@@ -327,7 +317,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             if (_step > 0)
               TextButton(
                 onPressed: _busy ? null : _back,
-                child: const Text('Back'),
+                child: Text(s.t('welcome.back')),
               )
             else
               const SizedBox(height: 40),
@@ -340,14 +330,16 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   foregroundColor: const Color(0xFF0B5D47),
                   padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
-                child: Text(_step == _stepCount - 1 ? 'Finish' : label),
+                child: Text(_step == _stepCount - 1
+                    ? s.t('welcome.finishButton')
+                    : label),
               ),
             ),
             const SizedBox(height: 4),
             Text(
               _step == _stepCount - 1
-                  ? 'You can change theme, name and budget later.'
-                  : 'You can skip this step and come back any time.',
+                  ? s.t('welcome.finish.footer')
+                  : s.t('welcome.finish.skipHint'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 11.5,
@@ -356,7 +348,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              'All local by default.',
+              s.t('welcome.finish.allLocal'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 11,
@@ -548,6 +540,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Widget _introStep(BuildContext context) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -559,27 +552,26 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             children: [
               _featureRow(
                 Icons.sms_rounded,
-                'M-Pesa messages, understood',
-                'Paybill, till, send, withdraw and balance messages, including '
-                    'the fees you pay.',
+                s.t('welcome.intro.feature0.title'),
+                s.t('welcome.intro.feature0.body'),
               ),
               const SizedBox(height: 14),
               _featureRow(
                 Icons.pie_chart_rounded,
-                'Budgets and monthly progress',
-                'Set limits per category, see what is left and spot overspending.',
+                s.t('welcome.intro.feature1.title'),
+                s.t('welcome.intro.feature1.body'),
               ),
               const SizedBox(height: 14),
               _featureRow(
                 Icons.account_balance_wallet_rounded,
-                'Assets and NSE market watch',
-                'Track cash, savings, loans and holdings alongside daily spending.',
+                s.t('welcome.intro.feature2.title'),
+                s.t('welcome.intro.feature2.body'),
               ),
               const SizedBox(height: 14),
               _featureRow(
                 Icons.lock_outline_rounded,
-                'Private by default',
-                'On-device storage, no account and no uploads.',
+                s.t('welcome.intro.feature3.title'),
+                s.t('welcome.intro.feature3.body'),
               ),
             ],
           ),
@@ -591,12 +583,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Why Pesa Planner',
+                s.t('welcome.whyHeading'),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 4),
               Text(
-                'The short version, without naming other apps.',
+                s.t('welcome.whySubtitle'),
                 style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
@@ -606,7 +598,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         ),
         const SizedBox(height: 14),
         Text(
-          'No account. No card. No connection required to start.',
+          s.t('welcome.intro.footer'),
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 12,
@@ -618,6 +610,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Widget _privacyStep(BuildContext context) {
+    final s = AppStrings.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -628,29 +621,26 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             children: [
               _featureRow(
                 Icons.phone_android_rounded,
-                'On-device database',
-                'Transactions, budgets and categories are stored locally in '
-                    'Drift, on this phone.',
+                s.t('welcome.privacy.feature0.title'),
+                s.t('welcome.privacy.feature0.body'),
               ),
               const SizedBox(height: 14),
               _featureRow(
                 Icons.person_off_outlined,
-                'No account',
-                'There is no sign-in and no profile account. Your data is not '
-                    'tied to a server.',
+                s.t('welcome.privacy.feature1.title'),
+                s.t('welcome.privacy.feature1.body'),
               ),
               const SizedBox(height: 14),
               _featureRow(
                 Icons.cloud_off_rounded,
-                'No uploads',
-                'Messages are parsed on the device and never uploaded.',
+                s.t('welcome.privacy.feature2.title'),
+                s.t('welcome.privacy.feature2.body'),
               ),
               const SizedBox(height: 14),
               _featureRow(
                 Icons.auto_awesome_rounded,
-                'AI is optional',
-                'The categoriser runs through your own proxy only if you turn '
-                    'it on. This flow uses no AI.',
+                s.t('welcome.privacy.feature3.title'),
+                s.t('welcome.privacy.feature3.body'),
               ),
             ],
           ),
@@ -662,20 +652,19 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'What we never do',
+                s.t('welcome.neverHeading'),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 10),
-              _neverRow(
-                  Icons.cloud_upload_outlined, 'Upload your messages or data'),
-              _neverRow(Icons.store_outlined, 'Sell or share your data'),
-              _neverRow(Icons.login_outlined, 'Require an account'),
+              _neverRow(Icons.cloud_upload_outlined, s.t('welcome.never0')),
+              _neverRow(Icons.store_outlined, s.t('welcome.never1')),
+              _neverRow(Icons.login_outlined, s.t('welcome.never2')),
             ],
           ),
         ),
         const SizedBox(height: 14),
         Text(
-          'Review permissions anytime in More > M-Pesa Messages & Permissions.',
+          s.t('welcome.permissionsHint'),
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 11.5,
@@ -687,6 +676,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Widget _smsStep(BuildContext context) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     final granted = _smsStatus == PermissionStatus.granted;
     final permanent = _smsStatus == PermissionStatus.permanentlyDenied;
@@ -702,23 +692,19 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             ? cs.error
             : cs.primary;
     final title = granted
-        ? 'SMS access granted'
+        ? s.t('welcome.sms.granted')
         : permanent
-            ? 'SMS access is blocked'
+            ? s.t('welcome.sms.blocked')
             : denied
-                ? 'SMS access not granted'
-                : 'SMS permission not checked yet';
+                ? s.t('welcome.sms.notGranted')
+                : s.t('welcome.sms.notChecked');
     final body = granted
-        ? 'New M-Pesa messages can be imported from More > M-Pesa Messages '
-            '& Permissions.'
+        ? s.t('welcome.sms.bodyGranted')
         : permanent
-            ? 'Allow Pesa Planner in Android Settings > Apps > Permissions > '
-                'SMS, then return here.'
+            ? s.t('welcome.sms.bodyBlocked')
             : denied
-                ? 'You can continue without SMS. Add transactions by hand or '
-                    'import a CSV statement later.'
-                : 'You can continue without SMS. The permission is requested '
-                    'only if you choose to allow it.';
+                ? s.t('welcome.sms.bodyDenied')
+                : s.t('welcome.sms.bodyDefault');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -729,24 +715,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'How SMS access works',
+                s.t('welcome.smsHow'),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 10),
               _smsBullet(
                 Icons.check_outlined,
-                'What we access: your message inbox, only to find M-Pesa and '
-                'bank messages.',
+                s.t('welcome.sms.bullet0'),
               ),
               _smsBullet(
                 Icons.search_rounded,
-                'What we do: parse paybill, till, send, withdraw and balance '
-                'messages on this device.',
+                s.t('welcome.sms.bullet1'),
               ),
               _smsBullet(
                 Icons.block_outlined,
-                'What we never do: upload message contents, read other apps, '
-                'or sell data.',
+                s.t('welcome.sms.bullet2'),
               ),
             ],
           ),
@@ -787,7 +770,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _openSmsSettings,
                   icon: const Icon(Icons.open_in_new_rounded),
-                  label: const Text('Open settings'),
+                  label: Text(s.t('welcome.sms.openSettings')),
                 ),
               ],
               if (!granted) ...[
@@ -801,7 +784,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.sms_outlined),
-                  label: Text(_busy ? 'Checking…' : 'Allow SMS access'),
+                  label: Text(_busy
+                      ? s.t('welcome.sms.checking')
+                      : s.t('welcome.sms.allow')),
                 ),
               ],
             ],
@@ -814,20 +799,20 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'You are not blocked without SMS',
+                s.t('welcome.sms.notBlocked'),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 10),
               _featureRow(
                 Icons.edit_note_rounded,
-                'Add transactions manually',
-                'Type a payment in Activity when it happens.',
+                s.t('welcome.sms.manual.title'),
+                s.t('welcome.sms.manual.body'),
               ),
               const SizedBox(height: 12),
               _featureRow(
                 Icons.upload_file_rounded,
-                'Import a CSV statement',
-                'More > M-Pesa Messages & Permissions > Import statement (CSV).',
+                s.t('welcome.sms.csv.title'),
+                s.t('welcome.sms.csv.body'),
               ),
             ],
           ),
@@ -837,7 +822,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 
   Widget _finishStep(BuildContext context) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
+    final language = LocalizationScope.of(context).language;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -847,12 +834,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Appearance',
+                s.t('welcome.finish.appearance'),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 4),
               Text(
-                'Applies immediately. Auto follows your device setting.',
+                s.t('welcome.finish.appearanceHint'),
                 style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
@@ -860,18 +847,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 width: double.infinity,
                 child: SegmentedButton<ThemeMode>(
                   showSelectedIcon: false,
-                  segments: const [
+                  segments: [
                     ButtonSegment(
                       value: ThemeMode.system,
-                      label: Text('Auto'),
+                      label: Text(s.t('welcome.theme.auto')),
                     ),
                     ButtonSegment(
                       value: ThemeMode.light,
-                      label: Text('Light'),
+                      label: Text(s.t('welcome.theme.light')),
                     ),
                     ButtonSegment(
                       value: ThemeMode.dark,
-                      label: Text('Dark'),
+                      label: Text(s.t('welcome.theme.dark')),
                     ),
                   ],
                   selected: {_theme.mode},
@@ -880,8 +867,39 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               ),
               const SizedBox(height: 20),
               const Divider(height: 20),
+              Row(
+                children: [
+                  Text(
+                    s.t('welcome.language'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const Spacer(),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: Text(s.t('welcome.english')),
+                        selected: language == LanguageController.english,
+                        onSelected: (_) => LocalizationScope.of(context)
+                            .setLanguage(LanguageController.english),
+                      ),
+                      ChoiceChip(
+                        label: Text(s.t('welcome.swahili')),
+                        selected: language == LanguageController.swahili,
+                        onSelected: (_) => LocalizationScope.of(context)
+                            .setLanguage(LanguageController.swahili),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
               Text(
-                'Your name',
+                s.t('welcome.languageHint'),
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                s.t('welcome.finish.yourName'),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
@@ -889,21 +907,20 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 controller: _name,
                 textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.done,
-                decoration: const InputDecoration(
-                  hintText: 'What should we call you?',
-                  prefixIcon: Icon(Icons.person_rounded),
+                decoration: InputDecoration(
+                  hintText: s.t('welcome.finish.nameHint'),
+                  prefixIcon: const Icon(Icons.person_rounded),
                 ),
               ),
               const SizedBox(height: 20),
               const Divider(height: 20),
               Text(
-                'Monthly budget (optional)',
+                s.t('welcome.finish.monthlyBudget'),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 4),
               Text(
-                'Set a limit for one category now, or skip and add it in '
-                'Budget later.',
+                s.t('welcome.finish.monthlyBudgetHint'),
                 style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
@@ -915,8 +932,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     child: DropdownButtonFormField<String>(
                       initialValue: _budgetCategory,
                       isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Category',
+                      decoration: InputDecoration(
+                        labelText: s.t('welcome.finish.category'),
                         border: OutlineInputBorder(),
                       ),
                       items: [
@@ -939,10 +956,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                       ],
                       decoration: InputDecoration(
-                        labelText: 'Monthly limit',
+                        labelText: s.t('welcome.finish.monthlyLimit'),
                         prefixText: 'KSh ',
-                        errorText:
-                            _budgetError ? 'Enter an amount above 0' : null,
+                        errorText: _budgetError
+                            ? s.t('welcome.finish.budgetError')
+                            : null,
                       ),
                       onChanged: (_) {
                         if (_budgetError) setState(() => _budgetError = false);
@@ -955,7 +973,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'Enter a monthly limit above 0, or leave it blank to skip.',
+                    s.t('welcome.finish.budgetErrorLong'),
                     style: TextStyle(
                         fontSize: 12,
                         color: cs.error,
@@ -964,7 +982,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 ),
               const SizedBox(height: 12),
               Text(
-                'You can change or remove this any time in Budget.',
+                s.t('welcome.finish.budgetChange'),
                 style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
               ),
             ],

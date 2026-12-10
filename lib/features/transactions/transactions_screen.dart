@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization.dart';
 import 'package:intl/intl.dart';
 import '../../core/categories.dart';
 import '../../core/widgets.dart';
@@ -74,13 +75,16 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 
   Future<void> _aiCategorize() async {
+    final s = AppStrings.of(context);
     final m = ScaffoldMessenger.of(context);
     try {
       final n = await LlmCategorizer(widget.db).run();
-      m.showSnackBar(SnackBar(content: Text('AI categorized $n payees')));
+      m.showSnackBar(
+          SnackBar(content: Text(s.f('tx.aiCategorized', {'n': '$n'}))));
       _refresh();
     } catch (e) {
-      m.showSnackBar(SnackBar(content: Text('AI failed: $e')));
+      m.showSnackBar(
+          SnackBar(content: Text(s.f('tx.aiFailed', {'error': '$e'}))));
     }
   }
 
@@ -102,10 +106,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   Future<void> _bulkCategorize() async {
     if (_selected.isEmpty) return;
     final messenger = ScaffoldMessenger.of(context);
+    final s = AppStrings.of(context);
     final choice = await pickCategory(
       context,
       widget.db,
-      title: 'Categorize ${_selected.length}',
+      title: s.f('tx.categorizeN', {'n': '${_selected.length}'}),
       current: null,
       canApplyToPayee: false,
     );
@@ -119,14 +124,20 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       _future = _loadView();
     });
     messenger.showSnackBar(SnackBar(
-      content: Text(skipped == 0
-          ? '$updated updated'
-          : '$updated updated · $skipped kept (locked to a category)'),
+      content: Text(
+        skipped == 0
+            ? s.f('tx.bulkUpdated', {'n': '$updated'})
+            : s.f('tx.bulkPartial', {
+                'n': '$updated',
+                'skipped': '$skipped',
+              }),
+      ),
     ));
   }
 
   Future<void> _bulkTag() async {
     if (_selected.isEmpty) return;
+    final s = AppStrings.of(context);
     final changed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -134,18 +145,19 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       builder: (ctx) => TagPickerSheet(
         db: widget.db,
         codes: _selected.toList(),
-        title: 'Tag ${_selected.length} transactions',
+        title: s.f('tx.tagTitle', {'n': '${_selected.length}'}),
       ),
     );
     if (!mounted) return;
     _refresh();
     if (changed == true) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Tags updated')));
+          .showSnackBar(SnackBar(content: Text(s.t('tx.tagsUpdated'))));
     }
   }
 
   Widget _selectionBar(List<TxRow> rows) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     final locked = rows.where((r) => r.categoryLocked).length;
     return SafeArea(
@@ -158,24 +170,24 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           borderRadius: BorderRadius.circular(16),
         ),
         child: Row(children: [
-          Text('${_selected.length} selected',
+          Text(s.f('tx.selected', {'n': '${_selected.length}'}),
               style: const TextStyle(fontWeight: FontWeight.w700)),
           if (locked > 0) ...[
             const SizedBox(width: 6),
-            Text('· $locked locked',
+            Text(s.f('tx.selectedLocked', {'n': '$locked'}),
                 style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
           ],
           const Spacer(),
           TextButton(
             onPressed: _selected.isEmpty ? null : _bulkCategorize,
-            child: const Text('Categorize'),
+            child: Text(s.t('tx.categorize')),
           ),
           TextButton(
             onPressed: _selected.isEmpty ? null : _bulkTag,
-            child: const Text('Tag'),
+            child: Text(s.t('tx.tag')),
           ),
           IconButton(
-            tooltip: 'Clear selection',
+            tooltip: s.t('tx.clearSelection'),
             icon: const Icon(Icons.close_rounded),
             onPressed: _clearSelection,
           ),
@@ -184,23 +196,24 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     );
   }
 
-  String _dayLabel(DateTime d) {
+  String _dayLabel(DateTime d, AppStrings s) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final day = DateTime(d.year, d.month, d.day);
     final diff = today.difference(day).inDays;
-    if (diff == 0) return 'Today';
-    if (diff == 1) return 'Yesterday';
+    if (diff == 0) return s.t('tx.today');
+    if (diff == 1) return s.t('tx.yesterday');
     return DateFormat(d.year == now.year ? 'EEEE, d MMM' : 'd MMM y').format(d);
   }
 
   Widget _emptyState(_TxView view) {
+    final s = AppStrings.of(context);
     if (view.total == 0) {
       return EmptyState(
         icon: Icons.receipt_long_rounded,
-        title: 'No transactions yet',
-        message: 'Import your M-Pesa messages to see every payment here.',
-        actionLabel: 'Import M-Pesa messages',
+        title: s.t('tx.emptyTitle'),
+        message: s.t('tx.emptyBody'),
+        actionLabel: s.t('tx.emptyAction'),
         onAction: () async {
           await runImport(context, widget.db);
           _refresh();
@@ -209,11 +222,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     }
     return EmptyState(
       icon: _tagId != null ? Icons.label_rounded : Icons.search_off_rounded,
-      title: _tagId != null ? 'Nothing with that tag' : 'Nothing found',
+      title: _tagId != null ? s.t('tx.nothingWithTag') : s.t('tx.nothingFound'),
       message: _tagId != null
-          ? 'Try another tag, or clear the filter to see every transaction.'
-          : 'Try a different search, category or tag.',
-      actionLabel: 'Clear filters',
+          ? s.t('tx.nothingWithTagBody')
+          : s.t('tx.nothingFoundBody'),
+      actionLabel: s.t('tx.clearFilters'),
       onAction: () => setState(() {
         _query = '';
         _cat = null;
@@ -226,31 +239,32 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final s = AppStrings.of(context);
     return Scaffold(
       appBar: AppBar(
-        title:
-            Text(_selecting ? '${_selected.length} selected' : 'Transactions'),
+        title: Text(_selecting
+            ? s.f('tx.selected', {'n': '${_selected.length}'})
+            : s.t('tx.title')),
         actions: _selecting
             ? [
                 IconButton(
                   icon: const Icon(Icons.close_rounded),
-                  tooltip: 'Cancel selection',
+                  tooltip: s.t('tx.cancelSelection'),
                   onPressed: _clearSelection,
                 ),
               ]
             : [
                 IconButton(
                     icon: const Icon(Icons.auto_awesome_rounded),
-                    tooltip: 'AI categorize unknowns',
+                    tooltip: s.t('tx.aiCategorize'),
                     onPressed: _aiCategorize),
                 IconButton(
-                  icon: const Icon(Icons.checklist_rounded),
-                  tooltip: 'Select multiple',
-                  onPressed: () => setState(() {
-                    _selected.clear();
-                    _selecting = true;
-                  }),
-                ),
+                    icon: const Icon(Icons.checklist_rounded),
+                    tooltip: s.t('tx.selectMultiple'),
+                    onPressed: () => setState(() {
+                          _selected.clear();
+                          _selecting = true;
+                        })),
                 PopupMenuButton<String>(
                   onSelected: (v) async {
                     if (v == 'cats') {
@@ -264,32 +278,32 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       _refresh();
                     }
                   },
-                  itemBuilder: (_) => const [
+                  itemBuilder: (_) => [
                     PopupMenuItem(
-                        value: 'cats', child: Text('Manage categories')),
+                        value: 'cats', child: Text(s.t('tx.manageCategories'))),
                     PopupMenuItem(
-                        value: 'import', child: Text('Import M-Pesa messages')),
+                        value: 'import', child: Text(s.t('tx.importMessages'))),
                   ],
                 ),
               ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(64),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: TextField(
-              decoration: InputDecoration(
-                hintText: 'Search payee or category',
-                prefixIcon: const Icon(Icons.search_rounded),
-                isDense: true,
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(28),
-                    borderSide: BorderSide.none),
-                focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(28),
-                    borderSide: BorderSide(color: cs.primary, width: 1.5)),
-              ),
-              onChanged: (v) => setState(() => _query = v.toLowerCase()),
+      ),
+      bottomNavigationBar: PreferredSize(
+        preferredSize: const Size.fromHeight(64),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: TextField(
+            decoration: InputDecoration(
+              hintText: s.t('tx.searchHint'),
+              prefixIcon: const Icon(Icons.search_rounded),
+              isDense: true,
+              border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(28),
+                  borderSide: BorderSide.none),
+              focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(28),
+                  borderSide: BorderSide(color: cs.primary, width: 1.5)),
             ),
+            onChanged: (v) => setState(() => _query = v.toLowerCase()),
           ),
         ),
       ),
@@ -300,7 +314,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             if (snap.connectionState != ConnectionState.done) {
               return const Center(child: CircularProgressIndicator());
             }
-            if (snap.hasError) return Center(child: Text('${snap.error}'));
+            if (snap.hasError) {
+              return ScreenError(
+                message: s.t('tx.loadError'),
+                onRetry: _refresh,
+              );
+            }
             final view = snap.data!;
 
             // Category chips ordered by how many transactions they hold.
@@ -324,7 +343,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             final items = <Object>[];
             String? last;
             for (final r in rows) {
-              final label = _dayLabel(r.timestamp);
+              final label = _dayLabel(r.timestamp, s);
               if (label != last) {
                 items.add(label);
                 last = label;
@@ -342,7 +361,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
-                        label: const Text('All'),
+                        label: Text(s.t('tx.all')),
                         selected: _cat == null && _tagId == null,
                         onSelected: (_) => setState(() {
                           _cat = null;
@@ -356,7 +375,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                         padding: const EdgeInsets.only(right: 8),
                         child: ChoiceChip(
                           avatar: const Icon(Icons.label_rounded, size: 16),
-                          label: Text('#${t.name} · ${t.count}'),
+                          label: Text(s.f('tx.tagCount', {
+                            'name': '#${t.name}',
+                            'n': '${t.count}',
+                          })),
                           selected: _tagId == t.id,
                           onSelected: (s) => setState(() {
                             _tagId = s ? t.id : null;
@@ -370,7 +392,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                         child: ChoiceChip(
                           avatar: Icon(categoryIcon(c),
                               size: 16, color: categoryColor(c)),
-                          label: Text('$c · ${counts[c]}'),
+                          label: Text(s.f('tx.categoryCount', {
+                            'name': c,
+                            'n': '${counts[c]}',
+                          })),
                           selected: _cat == c,
                           onSelected: (s) =>
                               setState(() => _cat = s ? c : null),

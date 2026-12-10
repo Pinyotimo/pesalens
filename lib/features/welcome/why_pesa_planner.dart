@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/localization.dart';
+
 /// Short, competitor-neutral case for Pesa Planner. Used on the welcome flow
 /// and in About. It deliberately names no other products and makes no
 /// comparisons that could read as disparaging.
@@ -16,41 +18,20 @@ class WhyPesaPlannerSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final items = const [
-      _WhyItem(
-        Icons.phone_iphone_rounded,
-        'Built for M-Pesa',
-        'Paybill, till, send and withdrawal messages — including the fees '
-            'you pay.',
-      ),
-      _WhyItem(
-        Icons.lock_outline_rounded,
-        'Private by default',
-        'On-device database, no account, and AI only if you turn it on.',
-      ),
-      _WhyItem(
-        Icons.offline_bolt_rounded,
-        'Works offline',
-        'Budgets, reports and NSE market watch without a connection.',
-      ),
-      _WhyItem(
-        Icons.flag_rounded,
-        'Made for Kenya',
-        'KES formatting, EAT market hours and local M-Pesa categories.',
-      ),
-    ];
+    final s = AppStrings.of(context);
+    final items = s.whyItems;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (showHeading) ...[
           Text(
-            heading ?? 'Why Pesa Planner',
+            heading ?? s.whyHeading,
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 4),
           Text(
-            'Built for M-Pesa users in Kenya. No accounts, no uploads, no hype.',
+            s.whySubtitle,
             style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 14),
@@ -94,10 +75,10 @@ class WhyPesaPlannerSection extends StatelessWidget {
   }
 }
 
-class _WhyItem {
+class WhyItem {
   final IconData icon;
   final String title;
   final String detail;
 
-  const _WhyItem(this.icon, this.title, this.detail);
+  const WhyItem(this.icon, this.title, this.detail);
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/format.dart';
+import '../../core/styling.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'insight_models.dart';
@@ -9,6 +10,10 @@ import 'insight_models.dart';
 /// One insight card. Local content is labelled "computed on this device";
 /// AI-rewritten content carries an explicit "AI-generated · not financial
 /// advice" note. Users can dismiss the card and vote on its usefulness.
+///
+/// Severity is signalled by an icon, a text label and a tinted accent — not
+/// by colour alone — so the cards still read in greyscale, at large text and
+/// for screen readers.
 class InsightCard extends StatelessWidget {
   final Insight insight;
   final VoidCallback? onDismiss;
@@ -30,7 +35,9 @@ class InsightCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
     final tone = _toneColor(context, insight.tone);
+    final ai = insight.aiGenerated;
     return SoftCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -49,123 +56,118 @@ class InsightCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Expanded(
                           child: Text(
                             insight.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                            style: text.titleSmall?.copyWith(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              height: 1.25,
+                            ),
                           ),
                         ),
-                        if (insight.aiGenerated) _AiPill(),
+                        if (ai) ...[
+                          const SizedBox(width: 8),
+                          const _AiPill(),
+                        ],
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      insight.aiGenerated
-                          ? 'AI-generated wording'
-                          : 'Local insight · on device',
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelSmall
-                          ?.copyWith(color: cs.onSurfaceVariant),
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        _SeverityChip(
+                          label: _severityLabel(insight),
+                          icon: _severityIcon(insight.tone),
+                          color: tone,
+                        ),
+                        if (ai) ...[
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'AI-generated wording',
+                              style: text.labelSmall?.copyWith(
+                                color: cs.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ] else ...[
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Local insight · on device',
+                              style: text.labelSmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ],
                 ),
               ),
               if (onDismiss != null)
-                IconButton(
+                _IconAction(
                   tooltip: 'Dismiss insight',
-                  icon: const Icon(Icons.close_rounded),
+                  icon: Icons.close_rounded,
                   onPressed: busy ? null : onDismiss,
+                  selected: false,
                 ),
             ],
           ),
           const SizedBox(height: 10),
-          Text(insight.body,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(height: 1.35)),
+          Text(
+            insight.body,
+            style: text.bodyMedium?.copyWith(height: 1.4),
+          ),
           if (insight.detail != null) ...[
             const SizedBox(height: 6),
             Text(
               insight.detail!,
-              style: Theme.of(context)
-                  .textTheme
-                  .labelSmall
-                  ?.copyWith(color: cs.onSurfaceVariant),
+              style: text.labelSmall?.copyWith(color: cs.onSurfaceVariant),
             ),
           ],
           if (insight.amount != null || insight.date != null) ...[
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                if (insight.amount != null) ...[
-                  Icon(Icons.attach_money, size: 16, color: tone),
-                  const SizedBox(width: 4),
-                  Text(
-                    ksh(insight.amount!),
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelLarge
-                        ?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                ],
-                if (insight.amount != null && insight.date != null)
-                  const SizedBox(width: 12),
-                if (insight.date != null)
-                  Text(
-                    DateFormat('d MMM yyyy').format(insight.date!),
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelSmall
-                        ?.copyWith(color: cs.onSurfaceVariant),
-                  ),
-                const Spacer(),
-                if (insight.aiGenerated)
-                  const _AdviceNote()
-                else
-                  Text(
-                    'Not financial advice',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                          fontWeight: FontWeight.w500,
-                        ),
-                  ),
-              ],
+            const SizedBox(height: 10),
+            _InsightMeta(
+              amount: insight.amount,
+              date: insight.date,
+              tone: tone,
             ),
           ],
+          if (ai) ...[
+            const SizedBox(height: 10),
+            const _AdviceNote(),
+          ],
           if (onHelpful != null || onNotHelpful != null) ...[
-            const Divider(height: 16),
+            const SizedBox(height: 12),
+            const Divider(height: 1),
+            const SizedBox(height: 4),
             Row(
               children: [
                 if (onNotHelpful != null)
-                  IconButton(
+                  _IconAction(
                     tooltip: 'Not helpful',
-                    icon: Icon(
-                      Icons.thumb_down_alt_rounded,
-                      size: 20,
-                      color:
-                          reaction == 'down' ? cs.primary : cs.onSurfaceVariant,
-                    ),
+                    icon: Icons.thumb_down_alt_rounded,
                     onPressed: busy ? null : onNotHelpful,
+                    selected: reaction == 'down',
                   ),
-                if (onHelpful != null)
-                  IconButton(
+                if (onHelpful != null) ...[
+                  const SizedBox(width: 4),
+                  _IconAction(
                     tooltip: 'Helpful',
-                    icon: Icon(
-                      Icons.thumb_up_alt_rounded,
-                      size: 20,
-                      color:
-                          reaction == 'up' ? cs.primary : cs.onSurfaceVariant,
-                    ),
+                    icon: Icons.thumb_up_alt_rounded,
                     onPressed: busy ? null : onHelpful,
+                    selected: reaction == 'up',
                   ),
+                ],
                 const Spacer(),
                 Text(
                   insight.aiGenerated
@@ -201,6 +203,98 @@ class InsightCard extends StatelessWidget {
         InsightKind.subscription => Icons.autorenew_rounded,
         InsightKind.feeTip => Icons.receipt_long_rounded,
       };
+
+  static String _severityLabel(Insight insight) => switch (insight.tone) {
+        InsightTone.danger => 'Action needed',
+        InsightTone.warning => 'Watch',
+        InsightTone.success => 'On track',
+        InsightTone.info => switch (insight.kind) {
+            InsightKind.summary => 'Monthly summary',
+            InsightKind.overspending => 'Budget alert',
+            InsightKind.forecast => 'Forecast',
+            InsightKind.unusualTransaction => 'Unusual payment',
+            InsightKind.subscription => 'Subscription',
+            InsightKind.feeTip => 'Fee tip',
+          },
+      };
+
+  static IconData _severityIcon(InsightTone tone) => switch (tone) {
+        InsightTone.danger => Icons.warning_rounded,
+        InsightTone.warning => Icons.error_outline_rounded,
+        InsightTone.success => Icons.check_circle_rounded,
+        InsightTone.info => Icons.info_outline_rounded,
+      };
+}
+
+/// Small text pill that names the severity in words next to its icon, so the
+/// cue never depends on colour.
+class _SeverityChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color;
+
+  const _SeverityChip({
+    required this.label,
+    required this.icon,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 48 x 48 icon button with a tooltip and a filled state when selected.
+class _IconAction extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final bool selected;
+
+  const _IconAction({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.selected = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: tooltip,
+      style: IconButton.styleFrom(
+        minimumSize: const Size(AppTouch.minimum, AppTouch.minimum),
+        padding: EdgeInsets.zero,
+        backgroundColor: selected ? cs.primary.withValues(alpha: 0.14) : null,
+        foregroundColor: selected ? cs.primary : cs.onSurfaceVariant,
+      ),
+      icon: Icon(icon, size: 20),
+      onPressed: onPressed,
+    );
+  }
 }
 
 class _AiPill extends StatelessWidget {
@@ -239,17 +333,57 @@ class _AdviceNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(Icons.info_outline_rounded, size: 14, color: cs.primary),
-        const SizedBox(width: 4),
-        Text(
-          'AI-generated · not financial advice',
-          style: Theme.of(context)
-              .textTheme
-              .labelSmall
-              ?.copyWith(color: cs.primary),
+        Icon(Icons.info_outline_rounded, size: 15, color: cs.primary),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            'AI-generated · not financial advice',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  height: 1.3,
+                ),
+          ),
         ),
+      ],
+    );
+  }
+}
+
+class _InsightMeta extends StatelessWidget {
+  final double? amount;
+  final DateTime? date;
+  final Color tone;
+
+  const _InsightMeta({
+    required this.amount,
+    required this.date,
+    required this.tone,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        if (amount != null) ...[
+          Icon(Icons.attach_money, size: 16, color: tone),
+          const SizedBox(width: 4),
+          Text(
+            ksh(amount!),
+            style: text.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ],
+        if (amount != null && date != null) const SizedBox(width: 12),
+        if (date != null)
+          Text(
+            DateFormat('d MMM yyyy').format(date!),
+            style: text.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
       ],
     );
   }

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/localization.dart';
+import '../../core/styling.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
@@ -88,6 +90,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
   }
 
   Future<void> _bootstrap() async {
+    final s = AppStrings.of(context);
     try {
       _store = await InsightStore.open();
       final prefs = await SharedPreferences.getInstance();
@@ -106,7 +109,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
       setState(() {
         _ready = true;
         _loading = false;
-        _error = _friendly(e);
+        _error = _friendly(e, s);
       });
     }
   }
@@ -118,6 +121,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
   }
 
   Future<void> _load() async {
+    final s = AppStrings.of(context);
     setState(() {
       _loading = true;
       _error = null;
@@ -133,7 +137,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = _friendly(e);
+        _error = _friendly(e, s);
         _loading = false;
       });
     }
@@ -142,10 +146,10 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
   List<Insight> get _visible =>
       _all.where((insight) => !_dismissed.contains(insight.id)).toList();
 
-  String _friendly(Object e) {
+  String _friendly(Object e, AppStrings s) {
     if (e is InsightAiException) return e.message;
     if (e is StateError) return e.message;
-    return 'Could not load insights: $e';
+    return s.f('aiInsights.loadError', {'error': '$e'});
   }
 
   void _snack(
@@ -164,32 +168,25 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
   // ------------------------------------------------------------------ opt-in
 
   Future<void> _enableAi() async {
+    final s = AppStrings.of(context);
     final accepted = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        title: const Text('Turn on AI insights?'),
-        content: const SingleChildScrollView(
+        title: Text(s.t('aiInsights.enableTitle')),
+        content: SingleChildScrollView(
           child: Text(
-            'AI insights first compute everything on this device. If you ask '
-            'for AI wording, this app sends the current month\'s totals and '
-            'each transaction\'s date, type, amount, fee, payee, category and '
-            'bucket to your AI proxy.\n\n'
-            'It does not send transaction codes, balances, raw SMS text or '
-            'your notes. Other months are not sent. The proxy is authenticated '
-            'with the x-ai-key secret saved on this device.\n\n'
-            'You can turn AI off at any time; local insights keep working '
-            'with no network at all.',
+            s.t('aiInsights.enableBody'),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(s.t('aiInsights.cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Turn on AI insights'),
+            child: Text(s.t('aiInsights.enableAction')),
           ),
         ],
       ),
@@ -201,31 +198,32 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
       _optIn = true;
       _aiError = null;
     });
-    _snack(
-        'AI insights on. Nothing is sent until you ask and approve the preview.');
+    _snack(s.t('aiInsights.enabledSnack'));
   }
 
   Future<void> _disableAi() async {
+    final s = AppStrings.of(context);
     await _store.setOptIn(false);
     if (!mounted) return;
     setState(() {
       _optIn = false;
       _aiError = null;
     });
-    _snack('AI wording turned off. Local insights keep working.');
+    _snack(s.t('aiInsights.disabledSnack'));
   }
 
   // --------------------------------------------------------------- AI request
 
   Future<void> _askAi() async {
+    final s = AppStrings.of(context);
     final result = _result;
     if (result == null) {
-      _snack('No insights are loaded yet. Try refresh.');
+      _snack(s.t('aiInsights.noLoaded'));
       return;
     }
     final visible = _visible;
     if (visible.isEmpty) {
-      _snack('There are no insights to rewrite right now.');
+      _snack(s.t('aiInsights.noRewrite'));
       return;
     }
     if (!_optIn) {
@@ -236,7 +234,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
     if (!mounted) return;
     final secret = _secret.trim();
     if (secret.isEmpty) {
-      _snack('Add the AI proxy secret in AI proxy & secrets first.');
+      _snack(s.t('aiInsights.noSecret'));
       return;
     }
 
@@ -263,6 +261,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
     Map<String, dynamic> payload,
     String aiEndpoint,
   ) async {
+    final s = AppStrings.of(context);
     setState(() => _busy = true);
     try {
       final client = InsightAiClient(
@@ -288,7 +287,11 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
       });
       final count = rewritten.where((insight) => insight.aiGenerated).length;
       _snack(
-          'AI wording applied to $count ${count == 1 ? 'insight' : 'insights'}.');
+        s.f('aiInsights.aiApplied', {
+          'count': '$count',
+          'insight': count == 1 ? 'insight' : 'insights'
+        }),
+      );
     } catch (e) {
       if (!mounted) return;
       final message = e is InsightAiException ? e.message : '$e';
@@ -297,7 +300,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
         _busy = false;
       });
       _snack(
-        'AI wording unavailable: $message',
+        s.f('aiInsights.aiFailed', {'error': message}),
         duration: const Duration(seconds: 8),
       );
     }
@@ -306,9 +309,10 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
   // ------------------------------------------------------------- categorise
 
   Future<void> _categorise() async {
+    final s = AppStrings.of(context);
     final secret = _secret.trim();
     if (secret.isEmpty) {
-      _snack('Add the AI proxy secret in AI proxy & secrets first.');
+      _snack(s.t('aiInsights.noSecret'));
       return;
     }
     setState(() => _categorising = true);
@@ -320,12 +324,12 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
         client: _client,
       ).run();
       if (!mounted) return;
-      _snack('$applied payee(s) categorised.');
+      _snack(s.f('aiInsights.applied', {'applied': '$applied'}));
       await _load();
     } catch (e) {
       if (!mounted) return;
       _snack(
-        'Categorisation failed: ${_friendly(e)}',
+        s.f('aiInsights.categoriseFailed', {'error': _friendly(e, s)}),
         duration: const Duration(seconds: 6),
       );
     } finally {
@@ -336,46 +340,50 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
   // ------------------------------------------------------------- persistence
 
   Future<void> _saveEndpoint() async {
+    final s = AppStrings.of(context);
     final url = _urlController.text.trim();
     if (url.isEmpty) {
-      _snack('Enter a proxy URL first.');
+      _snack(s.t('aiInsights.noUrl'));
       return;
     }
     final parsed = Uri.tryParse(url);
     if (parsed == null ||
         (parsed.scheme != 'http' && parsed.scheme != 'https')) {
-      _snack('Enter a full http:// or https:// URL.');
+      _snack(s.t('aiInsights.invalidUrl'));
       return;
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_endpointKey, url);
     if (!mounted) return;
     setState(() => _endpoint = url);
-    _snack('Proxy URL saved.');
+    _snack(s.t('aiInsights.urlSaved'));
   }
 
   Future<void> _saveSecret() async {
+    final s = AppStrings.of(context);
     final secret = _secretController.text.trim();
     if (secret.isEmpty) {
-      _snack('Enter the x-ai-key secret first.');
+      _snack(s.t('aiInsights.noSecretSave'));
       return;
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(kAiProxySecretKey, secret);
     if (!mounted) return;
     setState(() => _secret = secret);
-    _snack('Secret saved on this device.');
+    _snack(s.t('aiInsights.secretSaved'));
   }
 
   Future<void> _dismiss(Insight insight) async {
+    final s = AppStrings.of(context);
     await _store.dismiss(insight.id);
     if (!mounted) return;
     setState(() => _dismissed.add(insight.id));
     _snack(
-      'Dismissed “${insight.title}”.',
+      s.f('aiInsights.dismissed', {'title': insight.title}),
       duration: const Duration(seconds: 6),
-      action:
-          SnackBarAction(label: 'Undo', onPressed: () => _undoDismiss(insight)),
+      action: SnackBarAction(
+          label: s.t('aiInsights.undo'),
+          onPressed: () => _undoDismiss(insight)),
     );
   }
 
@@ -386,10 +394,11 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
   }
 
   Future<void> _restoreAll() async {
+    final s = AppStrings.of(context);
     await _store.clearDismissed();
     if (!mounted) return;
     setState(() => _dismissed = const {});
-    _snack('All insights shown again.');
+    _snack(s.t('aiInsights.restored'));
   }
 
   void _react(Insight insight, String value) {
@@ -408,13 +417,14 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('AI Insights'),
+        title: Text(s.t('aiInsights.title')),
         actions: [
           IconButton(
-            tooltip: 'Refresh insights',
+            tooltip: s.t('aiInsights.refreshTooltip'),
             onPressed: _loading || _busy ? null : _load,
             icon: const Icon(Icons.refresh_rounded),
           ),
@@ -430,6 +440,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
 
   Widget _buildList(
       BuildContext context, ColorScheme cs, List<Insight> insights) {
+    final s = AppStrings.of(context);
     final children = <Widget>[
       _statusCard(context, cs),
       if (_error != null) ...[
@@ -438,21 +449,26 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
         const SizedBox(height: 12),
       ],
       if (_loading && _all.isNotEmpty) ...[
-        const LinearProgressIndicator(),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: LinearProgressIndicator(),
+        ),
         const SizedBox(height: 12),
       ],
       if (insights.isNotEmpty) ...[
-        const SectionHeader('Insights'),
-        const SizedBox(height: 8),
-        for (final insight in insights) ...[
-          InsightCard(
-            insight: insight,
-            onDismiss: _busy ? null : () => _dismiss(insight),
-            onHelpful: _busy ? null : () => _react(insight, 'up'),
-            onNotHelpful: _busy ? null : () => _react(insight, 'down'),
-            reaction: _reactions[insight.id],
-            busy: _busy,
-          ),
+        SectionHeader(s.t('aiInsights.insights')),
+        const SizedBox(height: 4),
+        for (var i = 0; i < insights.length; i++) ...[
+          FadeSlideIn(
+              index: i,
+              child: InsightCard(
+                insight: insights[i],
+                onDismiss: _busy ? null : () => _dismiss(insights[i]),
+                onHelpful: _busy ? null : () => _react(insights[i], 'up'),
+                onNotHelpful: _busy ? null : () => _react(insights[i], 'down'),
+                reaction: _reactions[insights[i].id],
+                busy: _busy,
+              )),
           const SizedBox(height: 12),
         ],
         _footnote(context, cs),
@@ -465,11 +481,14 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
+            style: AppTouch.button,
             onPressed: _restoreAll,
             icon: const Icon(Icons.undo_rounded, size: 18),
             label: Text(
-              'Show ${_dismissed.length} dismissed '
-              '${_dismissed.length == 1 ? 'insight' : 'insights'}',
+              s.f('aiInsights.showDismissed', {
+                'count': '${_dismissed.length}',
+                'insight': _dismissed.length == 1 ? 'insight' : 'insights',
+              }),
             ),
           ),
         ),
@@ -485,6 +504,8 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
   }
 
   Widget _statusCard(BuildContext context, ColorScheme cs) {
+    final s = AppStrings.of(context);
+    final text = Theme.of(context).textTheme;
     final aiCount = _visible.where((insight) => insight.aiGenerated).length;
     return FadeSlideIn(
       index: 0,
@@ -493,13 +514,14 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 IconBadge(
                   icon: _optIn
                       ? Icons.auto_awesome_rounded
                       : Icons.lock_outline_rounded,
                   color: _optIn ? cs.primary : cs.onSurfaceVariant,
-                  size: 42,
+                  size: 44,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -507,21 +529,29 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'AI insights',
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
+                        s.t('aiInsights.statusTitle'),
+                        style: text.titleMedium
                             ?.copyWith(fontWeight: FontWeight.w700),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        _optIn
-                            ? 'Local insights first · AI wording opt-in'
-                            : 'Local insights · AI wording off',
-                        style: Theme.of(context)
-                            .textTheme
-                            .labelMedium
-                            ?.copyWith(color: cs.onSurfaceVariant),
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          _StatusPill(
+                            label: _optIn ? 'On' : 'Off',
+                            color: _optIn ? cs.primary : cs.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _optIn
+                                  ? s.t('aiInsights.statusOn')
+                                  : s.t('aiInsights.statusOff'),
+                              style: text.labelMedium
+                                  ?.copyWith(color: cs.onSurfaceVariant),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -531,17 +561,16 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
             const SizedBox(height: 12),
             Text(
               _optIn
-                  ? 'Everything here is computed on this device. When you ask '
-                      'for AI wording, the current month totals and each '
-                      'transaction\'s date, type, amount, fee, payee, category '
-                      'and bucket go to your AI proxy — only after you preview '
-                      'and approve the exact request.'
-                  : 'Everything here is computed on this device. AI wording is '
-                      'opt-in: nothing is sent to a proxy until you turn it on '
-                      'and approve a request. Insights are information, not '
-                      'financial advice.',
-              style:
-                  Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.4),
+                  ? s.t('aiInsights.statusOnBody')
+                  : s.t('aiInsights.statusOffBody'),
+              style: text.bodySmall?.copyWith(height: 1.45),
+            ),
+            const SizedBox(height: 10),
+            _PrivacyRow(
+              icon: _optIn ? Icons.shield_outlined : Icons.lock_outline_rounded,
+              text: _optIn
+                  ? s.t('aiInsights.wordingOn')
+                  : s.t('aiInsights.wordingOff'),
             ),
             if (_aiError != null) ...[
               const SizedBox(height: 10),
@@ -551,26 +580,36 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
                 decoration: BoxDecoration(
                   color: AppColors.warning(context).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AppColors.warning(context).withValues(alpha: 0.35),
+                  ),
                 ),
-                child: Text(
-                  'AI wording is unavailable: $_aiError\n'
-                  'Local insights are unchanged.',
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: AppColors.warning(context)),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.cloud_off_rounded,
+                        size: 18, color: AppColors.warning(context)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        s.f('aiInsights.aiUnavailable', {'error': _aiError!}),
+                        style: text.bodySmall?.copyWith(
+                          color: AppColors.warning(context),
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
             if (aiCount > 0) ...[
               const SizedBox(height: 10),
-              Text(
-                '$aiCount ${aiCount == 1 ? 'insight uses' : 'insights use'} '
-                'AI-generated wording, labelled here and not financial advice.',
-                style: Theme.of(context)
-                    .textTheme
-                    .labelSmall
-                    ?.copyWith(color: cs.primary),
+              _AiUsageBanner(
+                text: s.f('aiInsights.aiUses', {
+                  'count': '$aiCount',
+                  'insight': aiCount == 1 ? 'insight' : 'insights',
+                }),
               ),
             ],
             const SizedBox(height: 12),
@@ -580,26 +619,29 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
               children: [
                 if (_optIn)
                   FilledButton.icon(
+                    style: AppTouch.button,
                     onPressed: _busy ? null : _askAi,
                     icon: const Icon(Icons.auto_awesome_rounded),
                     label: Text(
                       _busy
-                          ? 'Sending…'
+                          ? s.t('aiInsights.busy')
                           : (_aiError == null
-                              ? 'Ask AI to rewrite'
-                              : 'Try AI wording again'),
+                              ? s.t('aiInsights.ask')
+                              : s.t('aiInsights.retryAi')),
                     ),
                   )
                 else
                   FilledButton.icon(
+                    style: AppTouch.button,
                     onPressed: _busy ? null : _enableAi,
                     icon: const Icon(Icons.toggle_on_outlined),
-                    label: const Text('Enable AI insights'),
+                    label: Text(s.t('aiInsights.enable')),
                   ),
                 if (_optIn)
                   TextButton(
+                    style: AppTouch.button,
                     onPressed: _busy ? null : _disableAi,
-                    child: const Text('Turn AI off'),
+                    child: Text(s.t('aiInsights.turnOff')),
                   ),
               ],
             ),
@@ -610,33 +652,51 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
   }
 
   Widget _errorCard(BuildContext context, ColorScheme cs) {
+    final s = AppStrings.of(context);
+    final text = Theme.of(context).textTheme;
+    final error = AppColors.expense(context);
     return SoftCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.error_outline_rounded,
-                  color: AppColors.expense(context)),
-              const SizedBox(width: 8),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: error.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child:
+                    Icon(Icons.error_outline_rounded, size: 22, color: error),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'Could not load local insights',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  s.t('aiInsights.loadFailed'),
+                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          Text(_error!, style: text.bodySmall?.copyWith(height: 1.4)),
           const SizedBox(height: 6),
-          Text(_error!, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 8),
+          Text(
+            'Nothing was sent. Your data stays on this device.',
+            style: text.labelSmall?.copyWith(
+              color: cs.onSurfaceVariant,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 10),
           OutlinedButton.icon(
+            style: AppTouch.button,
             onPressed: _loading ? null : _load,
             icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: const Text('Try again'),
+            label: Text(s.t('aiInsights.retry')),
           ),
         ],
       ),
@@ -644,226 +704,352 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
   }
 
   Widget _emptyOrDismissedCard(BuildContext context, ColorScheme cs) {
+    final s = AppStrings.of(context);
+    final text = Theme.of(context).textTheme;
     final allDismissed = _all.isNotEmpty && _visible.isEmpty;
     return SoftCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            allDismissed
-                ? Icons.check_circle_outline_rounded
-                : Icons.insights_rounded,
-            size: 36,
-            color: cs.primary,
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: cs.primary.withValues(alpha: 0.14),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              allDismissed
+                  ? Icons.check_circle_outline_rounded
+                  : Icons.insights_rounded,
+              size: 32,
+              color: cs.primary,
+            ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Text(
-            allDismissed ? 'All insights dismissed' : 'No insights yet',
-            style: Theme.of(context)
-                .textTheme
-                .titleMedium
-                ?.copyWith(fontWeight: FontWeight.w700),
+            allDismissed
+                ? s.t('aiInsights.allDismissed')
+                : s.t('aiInsights.empty'),
+            style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           Text(
             allDismissed
-                ? 'Your insights are saved on this device. Show them again to '
-                    'bring the full list back.'
-                : 'Add M-Pesa transactions or set a category budget and this '
-                    'screen will compute local insights here.',
-            style:
-                Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.35),
+                ? s.t('aiInsights.dismissedBody')
+                : s.t('aiInsights.emptyBody'),
+            style: text.bodySmall?.copyWith(height: 1.4),
           ),
-          if (allDismissed)
+          if (allDismissed) ...[
+            const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
+                style: AppTouch.button,
                 onPressed: _restoreAll,
-                child: const Text('Show all insights'),
+                child: Text(s.t('aiInsights.showAll')),
               ),
             ),
+          ],
         ],
       ),
     );
   }
 
   Widget _footnote(BuildContext context, ColorScheme cs) {
+    final s = AppStrings.of(context);
+    final text = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 16),
-      child: Text(
-        'Local insights use rules on this device (budgets, history, recurring '
-        'charges and fees). AI wording only rewrites text and never changes '
-        'amounts, categories or decisions. AI-generated content is labelled '
-        'and is not financial advice.',
-        style: Theme.of(context)
-            .textTheme
-            .labelSmall
-            ?.copyWith(color: cs.onSurfaceVariant, height: 1.4),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: cs.outlineVariant),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.info_outline_rounded,
+                size: 16, color: cs.onSurfaceVariant),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                s.t('aiInsights.footnote'),
+                style: text.labelSmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _settingsCard(BuildContext context, ColorScheme cs) {
-    return ExpansionTile(
-      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-      title: Text(
-        'AI proxy & secrets',
-        style: Theme.of(context)
-            .textTheme
-            .titleSmall
-            ?.copyWith(fontWeight: FontWeight.w700),
+    final s = AppStrings.of(context);
+    final text = Theme.of(context).textTheme;
+    return SoftCard(
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+        leading: Icon(Icons.tune_rounded, color: cs.primary),
+        title: Text(
+          s.t('aiInsights.settingsTitle'),
+          style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          s.t('aiInsights.settingsSubtitle'),
+          style: text.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+        ),
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _optIn,
+                  onChanged: _busy
+                      ? null
+                      : (value) => value ? _enableAi() : _disableAi(),
+                  title: Text(s.t('aiInsights.wording')),
+                  subtitle: Text(
+                    _optIn
+                        ? s.t('aiInsights.wordingOn')
+                        : s.t('aiInsights.wordingOff'),
+                  ),
+                ),
+                const Divider(height: 24),
+                Text(
+                  s.t('aiInsights.endpoint'),
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                TextField(
+                  controller: _urlController,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'https://host:port/categorize',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        s.t('aiInsights.endpointHint'),
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelSmall
+                            ?.copyWith(color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
+                      style: AppTouch.button,
+                      onPressed: _saveEndpoint,
+                      child: Text(s.t('aiInsights.saveUrl')),
+                    ),
+                  ],
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    style: AppTouch.button,
+                    onPressed: () {
+                      setState(() {
+                        _urlController.text = kProxyUrl;
+                        _endpoint = kProxyUrl;
+                      });
+                      unawaited(_saveEndpoint());
+                    },
+                    child: Text(s.t('aiInsights.useEmulator')),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  s.t('aiInsights.secret'),
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                TextField(
+                  controller: _secretController,
+                  obscureText: !_secretVisible,
+                  decoration: InputDecoration(
+                    labelText: s.t('aiInsights.savedSecret'),
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      tooltip: _secretVisible
+                          ? s.t('aiInsights.hideSecret')
+                          : s.t('aiInsights.showSecret'),
+                      icon: Icon(_secretVisible
+                          ? Icons.visibility_off_rounded
+                          : Icons.visibility_rounded),
+                      onPressed: () =>
+                          setState(() => _secretVisible = !_secretVisible),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        s.t('aiInsights.secretHint'),
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelSmall
+                            ?.copyWith(color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
+                      style: AppTouch.button,
+                      onPressed: _saveSecret,
+                      child: Text(s.t('aiInsights.saveSecret')),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Divider(height: 24),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.icon(
+                    style: AppTouch.button,
+                    onPressed: _categorising ? null : _categorise,
+                    icon: _categorising
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.smart_toy_outlined),
+                    label: Text(
+                      _categorising
+                          ? s.t('aiInsights.categorising')
+                          : s.t('aiInsights.categorise'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  s.t('aiInsights.categoriseHint'),
+                  style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
-      subtitle: const Text('Endpoint, x-ai-key secret and categorisation'),
+    );
+  }
+}
+
+/// Small text pill ("On"/"Off") with a text label, never colour alone.
+class _StatusPill extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _StatusPill({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+              fontSize: 11,
+            ),
+      ),
+    );
+  }
+}
+
+/// Banner shown when at least one insight carries AI-generated wording.
+class _AiUsageBanner extends StatelessWidget {
+  final String text;
+
+  const _AiUsageBanner({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: cs.primary.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: cs.primary.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.auto_awesome_rounded, size: 18, color: cs.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: Theme.of(context)
+                  .textTheme
+                  .labelSmall
+                  ?.copyWith(color: cs.onSurface, height: 1.35),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One-line privacy explanation with an icon, used under the status header.
+class _PrivacyRow extends StatelessWidget {
+  final IconData icon;
+  final String text;
+
+  const _PrivacyRow({required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _optIn,
-                onChanged: _busy
-                    ? null
-                    : (value) => value ? _enableAi() : _disableAi(),
-                title: const Text('AI wording'),
-                subtitle: Text(
-                  _optIn
-                      ? 'On. Nothing is sent until you ask and approve the preview.'
-                      : 'Off. Local insights only; nothing leaves this device.',
-                ),
-              ),
-              const Divider(height: 24),
-              Text(
-                'Proxy endpoint',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 4),
-              TextField(
-                controller: _urlController,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
-                  labelText: 'https://host:port/categorize',
-                  isDense: true,
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'The default works on an emulator (10.0.2.2). On a real '
-                      'phone use your PC\'s LAN IP.',
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelSmall
-                          ?.copyWith(color: cs.onSurfaceVariant),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.tonal(
-                    onPressed: _saveEndpoint,
-                    child: const Text('Save URL'),
-                  ),
-                ],
-              ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () {
-                    setState(() {
-                      _urlController.text = kProxyUrl;
-                      _endpoint = kProxyUrl;
-                    });
-                    unawaited(_saveEndpoint());
-                  },
-                  child: const Text('Use emulator default'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'x-ai-key secret',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 4),
-              TextField(
-                controller: _secretController,
-                obscureText: !_secretVisible,
-                decoration: InputDecoration(
-                  labelText: 'Saved secret',
-                  isDense: true,
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    tooltip: _secretVisible ? 'Hide secret' : 'Show secret',
-                    icon: Icon(_secretVisible
-                        ? Icons.visibility_off_rounded
-                        : Icons.visibility_rounded),
-                    onPressed: () =>
-                        setState(() => _secretVisible = !_secretVisible),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Must match AI_PROXY_SECRET on the proxy. Stored on this '
-                      'device only; the preview never shows the secret.',
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelSmall
-                          ?.copyWith(color: cs.onSurfaceVariant),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.tonal(
-                    onPressed: _saveSecret,
-                    child: const Text('Save secret'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              const Divider(height: 24),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton.icon(
-                  onPressed: _categorising ? null : _categorise,
-                  icon: _categorising
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.smart_toy_outlined),
-                  label: Text(
-                    _categorising
-                        ? 'Categorising…'
-                        : 'Categorise uncategorised payees',
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Batches the payees you have not corrected with the existing '
-                'proxy. Your own categories, learned rules and locked '
-                'transactions keep priority.',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(color: cs.onSurfaceVariant),
-              ),
-            ],
+        Icon(icon, size: 16, color: cs.primary),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: cs.onSurfaceVariant, height: 1.35),
           ),
         ),
       ],
     );
   }
 }
+
+/// Banner shown when at least one insight carries AI-generated wording.

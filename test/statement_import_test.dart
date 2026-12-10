@@ -1,10 +1,15 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpesa_planner/core/models/mpesa_transaction.dart';
 import 'package:mpesa_planner/data/database.dart';
 import 'package:mpesa_planner/features/import/statement_import.dart';
+import 'package:mpesa_planner/features/import/statement_preview.dart';
+import 'package:mpesa_planner/features/import/statement_preview_screen.dart';
 
 const _header =
     'Receipt No.,Completion Time,Details,Status,Paid In,Withdrawn,Balance\n';
@@ -260,6 +265,212 @@ void main() {
       expect(second.added, 0);
       expect(second.duplicates, 6);
       expect(await db.all(), hasLength(6));
+    });
+  });
+
+  group('bank CSV', () {
+    test('parses a signed Amount column into stable synthetic codes', () {
+      final result = StatementCsvParser.parse(
+        'Date,Description,Amount,Balance\n'
+        '09/12/2026 10:00,Paid to NAIVAS SUPERMARKET,-1200.00,5000.00\n'
+        '09/12/2026 11:00,Received from SALOM JONES,800.00,5800.00\n',
+      );
+
+      expect(result.rows, hasLength(2));
+      final byCode = {
+        for (final row in result.rows) row.tx!.code: row.tx!,
+      };
+      expect(byCode.keys.every((code) => code.startsWith('BANK-')), isTrue);
+      expect(byCode.keys.toSet(), hasLength(2)); // synthetic codes differ
+
+      final naivas = byCode.values
+          .firstWhere((tx) => tx.counterparty == 'NAIVAS SUPERMARKET');
+      expect(naivas.type, TxType.sent);
+      expect(naivas.amount, 1200);
+      expect(naivas.balance, 5000);
+
+      final salom =
+          byCode.values.firstWhere((tx) => tx.counterparty == 'SALOM JONES');
+      expect(salom.type, TxType.received);
+      expect(salom.amount, 800);
+    });
+
+    test('parses Debit/Credit columns without a receipt', () {
+      final result = StatementCsvParser.parse(
+        'Date,Description,Debit,Credit,Balance\n'
+        '09/12/2026 10:00,Paid to KPLC,500.00,0.00,4500.00\n'
+        '09/12/2026 11:00,Received from INTEREST BANK,0.00,120.00,4620.00\n',
+      );
+
+      expect(result.rows, hasLength(2));
+      final byCode = {
+        for (final row in result.rows) row.tx!.code: row.tx!,
+      };
+      expect(byCode.values.firstWhere((tx) => tx.counterparty == 'KPLC').type,
+          TxType.sent);
+      expect(byCode.values.firstWhere((tx) => tx.counterparty == 'KPLC').amount,
+          500);
+      expect(
+          byCode.values
+              .firstWhere((tx) => tx.counterparty == 'INTEREST BANK')
+              .type,
+          TxType.received);
+      expect(
+          byCode.values
+              .firstWhere((tx) => tx.counterparty == 'INTEREST BANK')
+              .amount,
+          120);
+    });
+
+    test('preview then commit imports a bank CSV and flags re-imports',
+        () async {
+      final csv = 'Date,Description,Amount,Balance\n'
+          '09/12/2026 10:00,Paid to NAIVAS SUPERMARKET,-1200.00,5000.00\n'
+          '09/12/2026 11:00,Received from SALOM JONES,800.00,5800.00\n';
+
+      final first = await const StatementPreviewer().preview(db, csv);
+      expect(first.newCount, 2);
+
+      final commit = await const StatementCommitter().commit(db, first);
+      expect(commit.added, 2);
+      expect(await db.all(), hasLength(2));
+
+      final second = await const StatementPreviewer().preview(db, csv);
+      expect(second.newCount, 0);
+      expect(second.duplicateCount, 2);
+    });
+
+    test('rejects a bank-like file with no amount and no receipt', () {
+      expect(
+        () => StatementCsvParser.parse(
+          'Date,Description,Balance\n'
+          '09/12/2026 10:00,Paid to NAIVAS,5000.00\n',
+        ),
+        throwsA(isA<StatementFormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('Receipt No.'),
+        )),
+      );
+    });
+
+    test('reports PDF statements as unsupported', () {
+      expect(
+        () => StatementCsvParser.parse(
+          '%PDF-1.4\n1 0 obj\n/endobj\ntrailer\n<< /Size 1 >>\n',
+        ),
+        throwsA(isA<StatementFormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('PDF'),
+        )),
+      );
+    });
+
+    test('the PDF message points the user at exporting/saving as CSV', () {
+      expect(
+        () => StatementCsvParser.parse('%PDF-1.7\ntrailer\n'),
+        throwsA(isA<StatementFormatException>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('PDF'), contains('CSV')),
+        )),
+      );
+    });
+  });
+
+  group('PDF statements', () {
+    test('looksLikePdfFile detects the extension and the %PDF header', () {
+      expect(looksLikePdfFile(fileName: 'statement.pdf'), isTrue);
+      expect(looksLikePdfFile(fileName: 'statement.CSV'), isFalse);
+
+      final pdf =
+          File('test/fixtures/statement_redacted.pdf').readAsBytesSync();
+      expect(looksLikePdfFile(bytes: pdf), isTrue);
+
+      // Some producers prepend whitespace before the header.
+      final prefixed = <int>[
+        ...List.filled(20, 0x0A),
+        ...pdf,
+      ];
+      expect(looksLikePdfFile(bytes: Uint8List.fromList(prefixed)), isTrue);
+
+      final csv = File('test/fixtures/statement_sample.csv').readAsBytesSync();
+      expect(looksLikePdfFile(bytes: csv), isFalse);
+      expect(looksLikePdfFile(), isFalse);
+
+      // An explicit CSV name wins over a "%PDF" string inside a cell.
+      expect(looksLikePdfFile(fileName: 'statement.csv', bytes: pdf), isFalse);
+      // A PDF under another name is still detected from its header.
+      expect(looksLikePdfFile(fileName: 'statement.txt', bytes: pdf), isTrue);
+    });
+
+    test('previewing a PDF throws and writes nothing', () async {
+      final pdf =
+          File('test/fixtures/statement_redacted.pdf').readAsBytesSync();
+
+      await expectLater(
+        const StatementPreviewer().preview(db, String.fromCharCodes(pdf)),
+        throwsA(isA<StatementFormatException>()),
+      );
+      expect(await db.all(), isEmpty);
+      expect(await db.unparsedBodies(), isEmpty);
+    });
+
+    testWidgets('the screen shows the PDF-only message and commits nothing',
+        (tester) async {
+      final pdf =
+          File('test/fixtures/statement_redacted.pdf').readAsBytesSync();
+      final navigatorKey = GlobalKey<NavigatorState>();
+
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navigatorKey,
+        home: const Scaffold(body: Text('home')),
+      ));
+      navigatorKey.currentState!.push(MaterialPageRoute(
+        builder: (_) => StatementPreviewScreen(
+          db: db,
+          // The caller passes both the decoded text and the raw bytes, as
+          // export_backup.dart does now.
+          csv: String.fromCharCodes(pdf),
+          bytes: pdf,
+          sourceName: 'statement_redacted.pdf',
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text(pdfStatementUnsupportedTitle), findsNWidgets(2));
+      expect(find.textContaining('export it as CSV'), findsOneWidget);
+      expect(find.text('Back'), findsOneWidget);
+      expect((await db.all()), isEmpty);
+      expect(await db.unparsedBodies(), isEmpty);
+
+      await tester.tap(find.text('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('home'), findsOneWidget);
+    });
+
+    testWidgets('a PDF passed only as text is rejected too', (tester) async {
+      // Some callers only hand the screen decoded text (no bytes); the
+      // %PDF header must still be detected before the CSV parser runs.
+      final pdf =
+          File('test/fixtures/statement_redacted.pdf').readAsBytesSync();
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: StatementPreviewScreen(
+            db: db,
+            csv: String.fromCharCodes(pdf),
+            sourceName: 'statement.pdf',
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text(pdfStatementUnsupportedTitle), findsNWidgets(2));
+      expect(find.textContaining('export it as CSV'), findsOneWidget);
+      expect((await db.all()), isEmpty);
+      expect(await db.unparsedBodies(), isEmpty);
     });
   });
 }

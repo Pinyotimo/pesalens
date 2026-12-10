@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/format.dart';
+import '../../core/localization.dart';
 import '../../core/models/mpesa_transaction.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -16,12 +19,17 @@ class StatementPreviewScreen extends StatefulWidget {
     super.key,
     required this.db,
     required this.csv,
+    this.bytes,
     this.sourceName,
     this.onFinished,
   });
 
   final AppDb db;
   final String csv;
+
+  /// Raw file bytes, when the caller has them. Checked before [csv] is parsed
+  /// so a PDF is never sent to the CSV parser as text.
+  final Uint8List? bytes;
 
   /// File name shown in the header (no path), for context.
   final String? sourceName;
@@ -44,11 +52,39 @@ class _StatementPreviewScreenState extends State<StatementPreviewScreen> {
   bool _loading = true;
   bool _committing = false;
   bool _undone = false;
+  bool _pdfUnsupported = false;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    if (_isPdfStatement) {
+      // Never parse or commit a PDF: the message explains how to get a CSV.
+      _pdfUnsupported = true;
+      _loading = false;
+    } else {
+      _load();
+    }
+  }
+
+  bool get _isPdfStatement {
+    if (looksLikePdfFile(fileName: widget.sourceName, bytes: widget.bytes)) {
+      return true;
+    }
+    // Fallback for callers that only have text (e.g. a PDF decoded as UTF-8).
+    final head = widget.csv.isEmpty
+        ? ''
+        : (widget.csv.length > 1024
+            ? widget.csv.substring(0, 1024)
+            : widget.csv);
+    return head.replaceFirst('\uFEFF', '').trimLeft().startsWith('%PDF');
+  }
+
+  String _appBarTitle(BuildContext context) {
+    final s = AppStrings.of(context);
+    if (_pdfUnsupported) return s.t('import.pdfUnsupportedTitle');
+    return widget.sourceName == null
+        ? s.t('import.previewTitle')
+        : s.f('import.previewWithName', {'name': widget.sourceName!});
   }
 
   Future<void> _load() async {
@@ -150,7 +186,9 @@ class _StatementPreviewScreenState extends State<StatementPreviewScreen> {
     setState(() => _undone = true);
     widget.onFinished?.call(result);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Import undone — $removed row${removed == 1 ? '' : 's'} removed.')),
+      SnackBar(
+          content: Text(
+              'Import undone — $removed row${removed == 1 ? '' : 's'} removed.')),
     );
   }
 
@@ -159,23 +197,81 @@ class _StatementPreviewScreenState extends State<StatementPreviewScreen> {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.sourceName == null
-            ? 'Preview import'
-            : 'Preview · ${widget.sourceName}'),
+        title: Text(_appBarTitle(context)),
       ),
-      body: _loading
-          ? const Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 16),
-                Text('Checking the statement against what is already saved…'),
-              ]),
-            )
-          : _error != null
-              ? _errorView(cs)
-              : _result != null
-                  ? _resultView(cs)
-                  : _previewView(cs),
+      body: _pdfUnsupported
+          ? _pdfView(cs)
+          : _loading
+              ? const Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    CircularProgressIndicator(),
+                    SizedBox(height: 16),
+                    Text(
+                        'Checking the statement against what is already saved…'),
+                  ]),
+                )
+              : _error != null
+                  ? _errorView(cs)
+                  : _result != null
+                      ? _resultView(cs)
+                      : _previewView(cs),
+    );
+  }
+
+  Widget _pdfView(ColorScheme cs) {
+    final s = AppStrings.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: SoftCard(
+          color: cs.errorContainer,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.picture_as_pdf_rounded,
+                      color: cs.onErrorContainer),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      s.t('import.pdfUnsupportedTitle'),
+                      style: TextStyle(
+                        color: cs.onErrorContainer,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (widget.sourceName != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  s.f('import.file', {'name': widget.sourceName!}),
+                  style: TextStyle(
+                    color: cs.onErrorContainer.withValues(alpha: 0.85),
+                    fontSize: 12.5,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                s.t('import.pdfUnsupportedBody'),
+                style: TextStyle(color: cs.onErrorContainer),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(s.t('import.back')),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -256,7 +352,8 @@ class _StatementPreviewScreenState extends State<StatementPreviewScreen> {
                   Text(
                     '${preview.scanned} rows found'
                     '${preview.skippedNotCompleted > 0 ? ' · ${preview.skippedNotCompleted} not completed' : ''}',
-                    style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+                    style:
+                        TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
                   ),
                   const SizedBox(height: 14),
                   _SummaryRow(
@@ -292,14 +389,11 @@ class _StatementPreviewScreenState extends State<StatementPreviewScreen> {
               child: SoftCard(
                 child: Column(
                   children: [
-                    for (var i = 0;
-                        i < preview.toImport.length && i < 12;
-                        i++)
+                    for (var i = 0; i < preview.toImport.length && i < 12; i++)
                       _ReadyRow(preview.toImport[i]),
                     if (preview.newCount > 12)
                       Padding(
-                        padding:
-                            const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                         child: Text(
                           '+${preview.newCount - 12} more transaction(s) '
                           'will be added.',
@@ -324,8 +418,8 @@ class _StatementPreviewScreenState extends State<StatementPreviewScreen> {
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.copy_all_rounded),
-                        title: Text(entry.tx?.counterparty ??
-                            'Existing transaction'),
+                        title: Text(
+                            entry.tx?.counterparty ?? 'Existing transaction'),
                         subtitle: Text(
                           'Receipt ${entry.tx?.code ?? '·'} · '
                           '${_formatDate(entry.tx?.timestamp)}',
@@ -366,8 +460,7 @@ class _StatementPreviewScreenState extends State<StatementPreviewScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    for (final entry in preview.errors)
-                      _ErrorRow(entry, cs),
+                    for (final entry in preview.errors) _ErrorRow(entry, cs),
                   ],
                 ),
               ),
@@ -396,9 +489,7 @@ class _StatementPreviewScreenState extends State<StatementPreviewScreen> {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton(
-              onPressed: _committing
-                  ? null
-                  : () => Navigator.of(context).pop(),
+              onPressed: _committing ? null : () => Navigator.of(context).pop(),
               child: const Text('Cancel'),
             ),
           ),
@@ -422,7 +513,8 @@ class _StatementPreviewScreenState extends State<StatementPreviewScreen> {
                 children: [
                   Icon(
                     _undone ? Icons.undo_rounded : Icons.check_circle_rounded,
-                    color: _undone ? cs.onSurfaceVariant : cs.onPrimaryContainer,
+                    color:
+                        _undone ? cs.onSurfaceVariant : cs.onPrimaryContainer,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -529,7 +621,9 @@ class _ReadyRow extends StatelessWidget {
       dense: true,
       leading: Icon(
         tx.isIncome ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
-        color: tx.isIncome ? AppColors.income(context) : AppColors.expense(context),
+        color: tx.isIncome
+            ? AppColors.income(context)
+            : AppColors.expense(context),
       ),
       title: Text(tx.counterparty ?? tx.type.name,
           maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -565,7 +659,8 @@ class _ErrorRow extends StatelessWidget {
         children: [
           Text('$where — ${entry.message}',
               style: TextStyle(
-                  fontSize: 13, fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                   color: cs.onErrorContainer)),
           const SizedBox(height: 2),
           Text(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/localization.dart';
 import 'chart_range.dart';
 
 /// Week / 3 months / Year / Custom selector.
@@ -66,21 +67,23 @@ class _ChartRangeBarState extends State<ChartRangeBar> {
   }
 
   Future<(DateTime, DateTime)?> _pickRange() async {
+    final s = AppStrings.of(context);
     final lastDate = DateTime.now().add(const Duration(days: 365 * 5));
     final start = await showDatePicker(
       context: context,
       initialDate: _start ?? DateTime.now(),
       firstDate: DateTime(2000),
       lastDate: lastDate,
-      helpText: 'Start date',
+      helpText: s.t('range.startDate'),
     );
     if (start == null) return null;
+    if (!mounted) return null;
     final end = await showDatePicker(
       context: context,
       initialDate: _end ?? start,
       firstDate: start,
       lastDate: lastDate,
-      helpText: 'End date',
+      helpText: s.t('range.endDate'),
     );
     if (end == null) return null;
     if (!end.isAfter(start)) return null;
@@ -90,6 +93,7 @@ class _ChartRangeBarState extends State<ChartRangeBar> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = AppStrings.of(context);
     final customRange =
         _kind == ChartRange.custom && _start != null && _end != null;
 
@@ -102,7 +106,7 @@ class _ChartRangeBarState extends State<ChartRangeBar> {
           children: [
             for (final range in ChartRange.values)
               ChoiceChip(
-                label: Text(range.chipLabel),
+                label: Text(range.localizedChipLabel(s)),
                 selected: _kind == range,
                 onSelected: (_) => _select(range),
               ),
@@ -114,7 +118,7 @@ class _ChartRangeBarState extends State<ChartRangeBar> {
             customRange
                 ? '${DateFormat('d MMM y').format(_start!)} – '
                     '${DateFormat('d MMM y').format(_end!)}'
-                : 'Choose start and end dates',
+                : s.t('range.chooseDates'),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

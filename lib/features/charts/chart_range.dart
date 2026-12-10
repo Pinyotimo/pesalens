@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/localization.dart';
+
 /// The time ranges offered by the charts section.
 ///
 /// [custom] is only complete once the user picks start and end dates; until
@@ -33,13 +35,12 @@ class ChartRangeWindow {
   /// comparison. For custom ranges the length is preserved.
   ChartRangeWindow get previous {
     final prevStart = switch (kind) {
-      ChartRange.week => this.start.subtract(const Duration(days: 7)),
-      ChartRange.threeMonths => _shiftMonths(this.start, -3),
-      ChartRange.year =>
-        DateTime(this.start.year - 1, this.start.month, this.start.day),
-      ChartRange.custom => this.start.subtract(Duration(days: dayCount)),
+      ChartRange.week => start.subtract(const Duration(days: 7)),
+      ChartRange.threeMonths => _shiftMonths(start, -3),
+      ChartRange.year => DateTime(start.year - 1, start.month, start.day),
+      ChartRange.custom => start.subtract(Duration(days: dayCount)),
     };
-    return ChartRangeWindow(kind: kind, start: prevStart, end: this.start);
+    return ChartRangeWindow(kind: kind, start: prevStart, end: start);
   }
 
   String get label {
@@ -112,11 +113,6 @@ ChartRangeWindow windowFor(
 }
 
 extension ChartRangeCopy on ChartRange {
-  /// Human label for the selector chip.
-  String get chipLabel => switch (this) {
-        ChartRange.week => 'Week',
-        ChartRange.threeMonths => '3 months',
-        ChartRange.year => 'Year',
-        ChartRange.custom => 'Custom',
-      };
+  /// Localised label for the selector chip. Keys are the enum names.
+  String localizedChipLabel(AppStrings s) => s.t('range.$name');
 }

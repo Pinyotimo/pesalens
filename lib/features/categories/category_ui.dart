@@ -1,32 +1,33 @@
 import 'package:flutter/material.dart';
 import '../../core/categories.dart';
+import '../../core/localization.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
 
 /// Asks for a category name. Returns the trimmed name or null if cancelled.
 Future<String?> promptCategoryName(BuildContext context,
-    {String? initial, String title = 'New category'}) {
+    {String? initial, String? title}) {
+  final s = AppStrings.of(context);
   final ctrl = TextEditingController(text: initial);
   return showDialog<String>(
     context: context,
     builder: (_) => AlertDialog(
-      title: Text(title),
+      title: Text(title ?? s.t('category.newCategory')),
       content: TextField(
         controller: ctrl,
         autofocus: true,
         maxLength: 40,
         textCapitalization: TextCapitalization.words,
-        decoration:
-            const InputDecoration(hintText: 'e.g. Pets, Gifts, Side hustle'),
+        decoration: InputDecoration(hintText: s.t('category.nameHint')),
         onSubmitted: (v) => Navigator.pop(context, v.trim()),
       ),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel')),
+            child: Text(s.t('category.cancel'))),
         FilledButton(
             onPressed: () => Navigator.pop(context, ctrl.text.trim()),
-            child: const Text('Save')),
+            child: Text(s.t('category.save'))),
       ],
     ),
   );
@@ -35,12 +36,13 @@ Future<String?> promptCategoryName(BuildContext context,
 /// Creates a category via the dialog; shows a message if the name is invalid.
 Future<String?> createCategoryFlow(BuildContext context, AppDb db) async {
   final messenger = ScaffoldMessenger.of(context);
+  final s = AppStrings.of(context);
   final raw = await promptCategoryName(context);
   if (raw == null || raw.isEmpty) return null;
   final name = await db.addCategory(raw);
   if (name == null) {
     messenger.showSnackBar(
-        SnackBar(content: Text('"$raw" is empty or already exists')));
+        SnackBar(content: Text(s.f('category.duplicateError', {'name': raw}))));
   }
   return name;
 }
@@ -102,6 +104,7 @@ class _PickerState extends State<_Picker> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final s = AppStrings.of(context);
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.75,
@@ -119,14 +122,14 @@ class _PickerState extends State<_Picker> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleLarge),
-                    Text('Choose a category',
+                    Text(s.t('category.chooseCategory'),
                         style: TextStyle(color: cs.onSurfaceVariant)),
                   ]),
             ),
             FilledButton.tonalIcon(
               onPressed: _new,
               icon: const Icon(Icons.add_rounded),
-              label: const Text('New'),
+              label: Text(s.t('category.new')),
             ),
           ]),
         ),
@@ -134,8 +137,8 @@ class _PickerState extends State<_Picker> {
           SwitchListTile(
             value: _all,
             onChanged: (v) => setState(() => _all = v),
-            title: const Text('Apply to all from this payee'),
-            subtitle: const Text('Future messages will use this too'),
+            title: Text(s.t('category.applyToPayee')),
+            subtitle: Text(s.t('category.applyHint')),
             contentPadding: const EdgeInsets.symmetric(horizontal: 20),
           ),
         const Divider(),
@@ -204,23 +207,25 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
 
   Future<void> _rename(String old) async {
     final messenger = ScaffoldMessenger.of(context);
+    final s = AppStrings.of(context);
     final n = await promptCategoryName(context,
-        initial: old, title: 'Rename category');
+        initial: old, title: s.t('category.renameCategory'));
     if (n == null || n.isEmpty || n == old) {
       return;
     }
     final ok = await widget.db.renameCategory(old, n);
     if (!ok) {
-      messenger
-          .showSnackBar(SnackBar(content: Text('Could not rename to "$n"')));
+      messenger.showSnackBar(
+          SnackBar(content: Text(s.f('category.renameError', {'name': n}))));
     }
     _reload();
   }
 
   Future<void> _delete(String name) async {
+    final s = AppStrings.of(context);
     final ok = await confirm(context,
-        title: 'Delete "$name"?',
-        message: 'Its transactions move to "Other" and its budget is removed.');
+        title: s.f('category.deleteTitle', {'name': name}),
+        message: s.t('category.deleteBody'));
     if (!ok) {
       return;
     }
@@ -231,12 +236,13 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final s = AppStrings.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Categories')),
+      appBar: AppBar(title: Text(s.t('categories.title'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _add,
         icon: const Icon(Icons.add_rounded),
-        label: const Text('New category'),
+        label: Text(s.t('categories.newCategory')),
       ),
       body: ContentWidth(
         maxWidth: 640,
@@ -273,7 +279,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                 Text(c,
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w600)),
-                                Text(isCustom ? 'Custom' : 'Built-in',
+                                Text(
+                                    isCustom
+                                        ? s.t('categories.custom')
+                                        : s.t('categories.builtIn'),
                                     style: TextStyle(
                                         fontSize: 12,
                                         color: cs.onSurfaceVariant)),
@@ -281,11 +290,11 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                         ),
                         if (isCustom) ...[
                           IconButton(
-                              tooltip: 'Rename',
+                              tooltip: s.t('categories.renameTooltip'),
                               icon: const Icon(Icons.edit_rounded),
                               onPressed: () => _rename(c)),
                           IconButton(
-                              tooltip: 'Delete',
+                              tooltip: s.t('categories.deleteTooltip'),
                               icon: Icon(Icons.delete_outline_rounded,
                                   color: cs.error),
                               onPressed: () => _delete(c)),

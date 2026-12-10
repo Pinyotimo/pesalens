@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../core/localization.dart';
 
 import '../../core/widgets.dart';
 import '../../data/database.dart';
@@ -83,10 +84,11 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     final query = _controller.text.trim();
     return Scaffold(
-      appBar: AppBar(title: const Text('Search')),
+      appBar: AppBar(title: Text(s.t('search.title'))),
       body: ContentWidth(
         child: Column(
           children: [
@@ -96,7 +98,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 key: searchFieldKey,
                 controller: _controller,
                 decoration: InputDecoration(
-                  hintText: 'Search payee, category or note',
+                  hintText: s.t('search.hint'),
                   prefixIcon: const Icon(Icons.search_rounded),
                   isDense: true,
                   border: OutlineInputBorder(
@@ -119,7 +121,11 @@ class _SearchScreenState extends State<SearchScreen> {
                     return const Center(child: CircularProgressIndicator());
                   }
                   if (snap.hasError) {
-                    return Center(child: Text('${snap.error}'));
+                    return ScreenError(
+                      message: s.t('search.loadError'),
+                      onRetry: () =>
+                          setState(() => _future = _load(_controller.text)),
+                    );
                   }
                   final rows = snap.data!;
                   if (query.isEmpty) {
@@ -127,7 +133,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       child: Padding(
                         padding: const EdgeInsets.all(24),
                         child: Text(
-                          'Type to search your transactions.',
+                          s.t('search.empty'),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: cs.onSurfaceVariant,
@@ -142,7 +148,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       child: Padding(
                         padding: const EdgeInsets.all(24),
                         child: Text(
-                          'No transactions match “$query”.',
+                          s.f('search.noResults', {'query': query}),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: cs.onSurfaceVariant,

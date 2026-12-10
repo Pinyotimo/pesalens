@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/format.dart';
+import '../../core/localization.dart';
 import '../../core/styling.dart';
 import 'chart_card.dart';
 import 'chart_data.dart';
@@ -21,9 +22,10 @@ class NetWorthArea extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = AppStrings.of(context);
     final scheme = theme.colorScheme;
     if (points.isEmpty) {
-      return const ChartEmpty(label: 'No net worth history yet');
+      return ChartEmpty(label: s.t('chart.emptyNoNetWorth'));
     }
 
     final values = points.map((p) => p.netWorth).toList();
@@ -109,10 +111,11 @@ class NetWorthArea extends StatelessWidget {
                 final p = points[i];
                 return [
                   LineTooltipItem(
-                    '${p.label}\nNet worth ${ksh(p.netWorth)}\n'
-                    'Wallet ${ksh(p.wallet)}\n'
-                    'Assets ${ksh(p.assets)}\n'
-                    'Liabilities ${ksh(p.liabilities)}',
+                    '${p.label}\n'
+                    '${s.t('chart.netWorth')} ${ksh(p.netWorth)}\n'
+                    '${s.t('chart.wallet')} ${ksh(p.wallet)}\n'
+                    '${s.t('chart.assets')} ${ksh(p.assets)}\n'
+                    '${s.t('chart.liabilities')} ${ksh(p.liabilities)}',
                     TextStyle(
                       color: scheme.onInverseSurface,
                       fontSize: 11,
@@ -163,6 +166,7 @@ class NetWorthChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final rows = [
       for (final p in points)
         [
@@ -175,18 +179,24 @@ class NetWorthChartCard extends StatelessWidget {
     ];
     final latest = points.isEmpty ? null : points.last;
     final summary = latest == null
-        ? 'No net worth history yet.'
-        : 'Net worth over time. Latest net worth ${ksh(latest.netWorth)} '
-            'from ${latest.label}.';
+        ? '${s.t('chart.emptyNoNetWorth')}.'
+        : s.f('chart.netWorthSummary',
+            {'value': ksh(latest.netWorth), 'label': latest.label});
 
     return ChartCard(
-      title: 'Net worth over time',
-      subtitle: 'Wallet plus today’s assets and holdings, less liabilities',
+      title: s.t('chart.netWorthOverTime'),
+      subtitle: s.t('chart.netWorthSubtitle'),
       semanticsLabel: summary,
       chart: points.isEmpty
-          ? const ChartEmpty(label: 'No net worth history yet')
+          ? ChartEmpty(label: s.t('chart.emptyNoNetWorth'))
           : NetWorthArea(points: points),
-      columns: const ['Date', 'Wallet', 'Assets', 'Liabilities', 'Net worth'],
+      columns: [
+        s.t('chart.date'),
+        s.t('chart.wallet'),
+        s.t('chart.assets'),
+        s.t('chart.liabilities'),
+        s.t('chart.netWorth'),
+      ],
       rows: rows,
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/localization.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
 import '../rules/rules_screen.dart';
@@ -28,21 +29,23 @@ class _TagsScreenState extends State<TagsScreen> {
   void _reload() => setState(() => _future = _load());
 
   Future<void> _add() async {
+    final s = AppStrings.of(context);
     final name = TextEditingController();
     var picked = _palette.first;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('New tag'),
+          title: Text(s.t('tags.newTag')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
                 controller: name,
                 autofocus: true,
-                decoration: const InputDecoration(
-                    labelText: 'Name (without the #)', hintText: 'SideHustle'),
+                decoration: InputDecoration(
+                    labelText: s.t('tags.nameLabel'),
+                    hintText: s.t('tags.nameHint')),
               ),
               const SizedBox(height: 18),
               Wrap(
@@ -72,10 +75,10 @@ class _TagsScreenState extends State<TagsScreen> {
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel')),
+                child: Text(s.t('tags.cancel'))),
             FilledButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Add')),
+                child: Text(s.t('tags.add'))),
           ],
         ),
       ),
@@ -88,23 +91,24 @@ class _TagsScreenState extends State<TagsScreen> {
   }
 
   Future<void> _rename(int id, String current) async {
+    final s = AppStrings.of(context);
     final controller = TextEditingController(text: current);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Rename tag'),
+        title: Text(s.t('tags.renameTitle')),
         content: TextField(
           controller: controller,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Name'),
+          decoration: InputDecoration(labelText: s.t('tags.renameLabel')),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+              child: Text(s.t('tags.cancel'))),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Save')),
+              child: Text(s.t('tags.save'))),
         ],
       ),
     );
@@ -116,19 +120,19 @@ class _TagsScreenState extends State<TagsScreen> {
   }
 
   Future<void> _delete(int id, String name) async {
+    final s = AppStrings.of(context);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Delete "#$name"?'),
-        content: const Text(
-            'Its transactions keep their history; the tag is removed.'),
+        title: Text(s.f('tags.deleteTitle', {'name': name})),
+        content: Text(s.t('tags.deleteBody')),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+              child: Text(s.t('tags.cancel'))),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Delete')),
+              child: Text(s.t('tags.delete'))),
         ],
       ),
     );
@@ -139,13 +143,14 @@ class _TagsScreenState extends State<TagsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Manage Tags')),
+      appBar: AppBar(title: Text(s.t('tags.title'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _add,
         icon: const Icon(Icons.add_rounded),
-        label: const Text('New tag'),
+        label: Text(s.t('tags.newTag')),
       ),
       body: ContentWidth(
         child: FutureBuilder<List<TagItem>>(
@@ -158,19 +163,18 @@ class _TagsScreenState extends State<TagsScreen> {
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
               children: [
-                const SoftCard(
+                SoftCard(
                   child: Text(
-                    'Tags group transactions however you like, e.g. #SideHustle '
-                    'or #Chama. They stay on this device.',
+                    s.t('tags.info'),
                     style: TextStyle(fontSize: 13),
                   ),
                 ),
                 const SizedBox(height: 12),
                 if (tags.isEmpty)
-                  const SoftCard(
+                  SoftCard(
                     child: Padding(
                       padding: EdgeInsets.all(16),
-                      child: Text('No tags yet. Create one to get started.'),
+                      child: Text(s.t('tags.empty')),
                     ),
                   )
                 else
@@ -197,7 +201,7 @@ class _TagsScreenState extends State<TagsScreen> {
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w600),
                                   ),
-                                  Text('${t.count} transactions',
+                                  Text(s.f('tags.count', {'n': '${t.count}'}),
                                       style: TextStyle(
                                           fontSize: 12,
                                           color: cs.onSurfaceVariant)),
@@ -218,7 +222,7 @@ class _TagsScreenState extends State<TagsScreen> {
                       ),
                     ),
                 const SizedBox(height: 16),
-                SectionHeader('Saved payee rules'),
+                SectionHeader(s.t('tags.rules')),
                 const SizedBox(height: 8),
                 SoftCard(
                   onTap: () => Navigator.push(
@@ -229,10 +233,9 @@ class _TagsScreenState extends State<TagsScreen> {
                     children: [
                       const Icon(Icons.tune_rounded),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Payee rules override tags for matching payees. '
-                          'View or edit them here.',
+                          s.t('tags.rulesBody'),
                           style: TextStyle(fontSize: 13),
                         ),
                       ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/format.dart';
+import '../../core/localization.dart';
 import '../../core/theme.dart';
 import 'chart_card.dart';
 import 'chart_data.dart';
@@ -33,9 +34,10 @@ class _MerchantsBarsState extends State<MerchantsBars> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = AppStrings.of(context);
     final scheme = theme.colorScheme;
     if (widget.merchants.isEmpty) {
-      return const ChartEmpty(label: 'No spending in this period');
+      return ChartEmpty(label: s.t('chart.emptyNoSpending'));
     }
     final total = widget.total ??
         widget.merchants.fold<double>(0, (sum, m) => sum + m.value);
@@ -106,7 +108,7 @@ class _MerchantsBarsState extends State<MerchantsBars> {
         if (_selected != null && _selected! < widget.merchants.length) ...[
           const SizedBox(height: 4),
           Text(
-            _inspector(widget.merchants[_selected!], total),
+            _inspector(widget.merchants[_selected!], total, s),
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
@@ -116,10 +118,17 @@ class _MerchantsBarsState extends State<MerchantsBars> {
     );
   }
 
-  String _inspector(ChartMerchant merchant, double total) {
+  String _inspector(
+    ChartMerchant merchant,
+    double total,
+    AppStrings s,
+  ) {
     final share = total <= 0 ? 0 : merchant.value / total * 100;
-    return '${merchant.name} is ${share.toStringAsFixed(1)}% of spending '
-        'in this period (${ksh(merchant.value)}).';
+    return s.f('chart.merchantInspector', {
+      'name': merchant.name,
+      'share': share.toStringAsFixed(1),
+      'amount': ksh(merchant.value),
+    });
   }
 }
 
@@ -136,7 +145,8 @@ class MerchantsChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sum = merchants.fold<double>(0, (s, m) => s + m.value);
+    final s = AppStrings.of(context);
+    final sum = merchants.fold<double>(0, (sum, m) => sum + m.value);
     final grand = total ?? sum;
     final rows = [
       for (final m in merchants)
@@ -148,16 +158,23 @@ class MerchantsChartCard extends StatelessWidget {
         ],
     ];
     final summary = merchants.isEmpty
-        ? 'No spending in this period.'
-        : 'Top merchants. '
-            '${merchants.map((m) => '${m.name} ${ksh(m.value)}').join('. ')}.';
+        ? '${s.t('chart.emptyNoSpending')}.'
+        : s.f('chart.merchantsSummary', {
+            'items':
+                merchants.map((m) => '${m.name} ${ksh(m.value)}').join('. '),
+          });
 
     return ChartCard(
-      title: 'Top payees',
-      subtitle: 'Tap a bar to inspect its share',
+      title: s.t('chart.topPayees'),
+      subtitle: s.t('chart.topPayeesSubtitle'),
       semanticsLabel: summary,
       chart: MerchantsBars(merchants: merchants, total: grand),
-      columns: const ['#', 'Payee', 'Amount', 'Share'],
+      columns: [
+        s.t('chart.rank'),
+        s.t('chart.payee'),
+        s.t('chart.amount'),
+        s.t('chart.share'),
+      ],
       rows: rows,
     );
   }

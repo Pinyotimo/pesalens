@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/format.dart';
+import '../../core/localization.dart';
 import '../../core/market_status.dart';
 import '../../core/models/nse_quote.dart';
 import '../../core/theme.dart';
@@ -192,11 +193,17 @@ class NseMarketScreen extends StatefulWidget {
   /// closed. Tests pass a short interval to observe polling.
   final Duration? pollInterval;
 
+  /// Overrides the clock used for market hours and data freshness. Defaults to
+  /// the system clock; tests pass a fixed instant so open/closed and stale
+  /// states are deterministic.
+  final DateTime Function()? clock;
+
   const NseMarketScreen({
     super.key,
     required this.db,
     this.fetcher,
     this.pollInterval,
+    this.clock,
   });
 
   @override
@@ -220,6 +227,11 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
   String _url = kDefaultNseFeedUrl;
   String _apiKey = '';
   Timer? _poll;
+  final FocusNode _urlFocus = FocusNode();
+  final GlobalKey _feedCardKey = GlobalKey();
+  String? _urlError;
+
+  DateTime _now() => widget.clock?.call() ?? DateTime.now();
 
   @override
   void initState() {
@@ -235,6 +247,7 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
     _poll?.cancel();
     _urlController.dispose();
     _keyController.dispose();
+    _urlFocus.dispose();
     super.dispose();
   }
 
@@ -296,7 +309,7 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
       if (!mounted) return;
       setState(() {
         _tickers = rows;
-        _lastGoodAt = payload.updatedAt ?? DateTime.now();
+        _lastGoodAt = payload.updatedAt ?? _now();
         _sample = payload.isSample;
         _sandbox = payload.isSandbox;
         _feedDisclaimer = payload.disclaimer;
@@ -316,12 +329,14 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
     if (uri == null ||
         !uri.hasScheme ||
         (uri.scheme != 'http' && uri.scheme != 'https')) {
-      _showMessage('Enter a valid http(s) feed URL.');
+      final s0 = AppStrings.of(context);
+      setState(() => _urlError = s0.t('nse.invalidUrl'));
       return;
     }
     _url = uri.toString();
     _apiKey = _keyController.text.trim();
     _urlController.text = _url;
+    _urlError = null;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(kNseFeedUrlKey, _url);
@@ -335,7 +350,8 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
     }
     if (mounted) {
       setState(() {});
-      _showMessage('Feed updated.');
+      final s0 = AppStrings.of(context);
+      _showMessage(s0.t('nse.saved'));
     }
     if (refresh) await _refresh();
   }
@@ -343,6 +359,7 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
   void _resetFeed() {
     _urlController.text = kDefaultNseFeedUrl;
     _keyController.text = '';
+    _urlError = null;
     unawaited(_saveSettings());
   }
 
@@ -353,10 +370,26 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
+  /// Focuses the feed URL and scrolls the feed card into view. Used by the
+  /// "Check feed settings" action so an offline/empty screen has one obvious
+  /// next step.
+  void _focusFeed() {
+    final context = _feedCardKey.currentContext;
+    if (context != null) {
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.2,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
+    _urlFocus.requestFocus();
+  }
+
   void _armPoll() {
     _poll?.cancel();
     final interval = widget.pollInterval ??
-        (isMarketOpen() ? kNsePollInterval : kNseIdlePollInterval);
+        (isMarketOpen(_now()) ? kNsePollInterval : kNseIdlePollInterval);
     _poll = Timer(interval, () {
       _refresh().whenComplete(() {
         if (mounted) _armPoll();
@@ -366,23 +399,30 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final now = _now();
     final state = classifyFeed(
       cached: _tickers,
       lastGoodAt: _lastGoodAt,
       error: _error,
       hasAttempted: _attempted,
       isFetching: _fetching,
-      now: DateTime.now(),
+      now: now,
     );
+    final s = AppStrings.of(context);
+
+    final cs = Theme.of(context).colorScheme;
+    final maxMove = _tickers
+        .map((ticker) => (ticker.change ?? 0).abs())
+        .fold<double>(0, (best, value) => value > best ? value : best);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('NSE Market Watch'),
+        title: Text(s.t('nse.title')),
         actions: [
           IconButton(
             onPressed: _fetching ? null : () => unawaited(_refresh()),
             icon: Icon(_fetching ? Icons.sync_rounded : Icons.refresh_rounded),
-            tooltip: _fetching ? 'Refreshing…' : 'Refresh quotes',
+            tooltip: _fetching ? s.t('nse.refreshing') : s.t('nse.refresh'),
           ),
         ],
       ),
@@ -395,38 +435,60 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
                 state == NseFeedState.offline) ...[
               const SizedBox(height: 12),
               _Banner(
-                icon: Icons.cloud_off_rounded,
-                color: AppColors.warning(context),
+                icon: state == NseFeedState.offline
+                    ? Icons.wifi_off_rounded
+                    : Icons.schedule_rounded,
+                color: state == NseFeedState.offline
+                    ? cs.error
+                    : AppColors.warning(context),
                 message: state == NseFeedState.offline
                     ? _offlineMessage()
                     : _staleMessage(),
+                actionLabel: _tickers.isEmpty && state == NseFeedState.offline
+                    ? s.t('nse.checkFeed')
+                    : s.t('nse.retry'),
+                onAction: _tickers.isEmpty && state == NseFeedState.offline
+                    ? _focusFeed
+                    : () => unawaited(_refresh()),
               ),
             ],
             const SizedBox(height: 16),
             FadeSlideIn(index: 1, child: _feedCard(context)),
             const SizedBox(height: 16),
-            SectionHeader('Quotes', action: '${_tickers.length} tickers'),
+            SectionHeader(
+              s.t('nse.quotes'),
+              action: s.f('nse.tickerCount', {'count': '${_tickers.length}'}),
+            ),
             if (_tickers.isEmpty)
               EmptyState(
                 icon: state == NseFeedState.offline
                     ? Icons.wifi_off_rounded
                     : Icons.signal_cellular_off_rounded,
                 title: state == NseFeedState.offline
-                    ? 'No cached quotes'
-                    : 'Waiting for quotes',
+                    ? s.t('nse.noQuotesOfflineTitle')
+                    : s.t('nse.noQuotesTitle'),
                 message: state == NseFeedState.offline
-                    ? 'The feed could not be reached and nothing is cached yet. '
-                        'Check the URL (and proxy key) below, then refresh.'
-                    : 'Quotes appear here after the first successful fetch from '
-                        'the NSE feed.',
+                    ? s.t('nse.noQuotesOfflineBody')
+                    : s.t('nse.noQuotesBody'),
+                actionLabel: _tickers.isEmpty && state == NseFeedState.offline
+                    ? s.t('nse.checkFeed')
+                    : (state == NseFeedState.empty ? s.t('nse.refresh') : null),
+                onAction: _tickers.isEmpty && state == NseFeedState.offline
+                    ? _focusFeed
+                    : (state == NseFeedState.empty
+                        ? () => unawaited(_refresh())
+                        : null),
               )
             else
               for (final ticker in _tickers) ...[
-                _QuoteRow(ticker: ticker),
+                _QuoteRow(ticker: ticker, maxMove: maxMove),
                 const SizedBox(height: 8),
               ],
             const SizedBox(height: 16),
-            _Disclaimer(text: _feedDisclaimer ?? kNseDisclaimer),
+            _Disclaimer(
+              text:
+                  _feedDisclaimer ?? AppStrings.of(context).t('nse.disclaimer'),
+            ),
           ],
         ),
       ),
@@ -435,22 +497,23 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
 
   String _offlineMessage() {
     final detail = _error?.toString() ?? 'the request failed';
+    final s = AppStrings.of(context);
     return _tickers.isEmpty
-        ? 'Offline — $detail. No quotes are cached yet. Check the URL and any '
-            'proxy key below, then refresh.'
-        : 'Offline — $detail. Showing the last cached quotes; check the URL '
-            'and any proxy key, then refresh.';
+        ? s.f('nse.offlineEmpty', {'detail': detail})
+        : s.f('nse.offlineFresh', {'detail': detail});
   }
 
   String _staleMessage() {
-    final age = _lastGoodAt == null ? 'unknown' : _relative(_lastGoodAt!);
-    return 'Stale — the last successful refresh was $age ago. Quotes update '
-        'when the feed responds.';
+    final s = AppStrings.of(context);
+    final age =
+        _lastGoodAt == null ? 'unknown' : _relative(_lastGoodAt!, s, _now());
+    return s.f('nse.staleMessage', {'age': age});
   }
 
   Widget _statusCard(BuildContext context, NseFeedState state) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
-    final open = isMarketOpen();
+    final open = isMarketOpen(_now());
     final stateColor = switch (state) {
       NseFeedState.live => AppColors.income(context),
       NseFeedState.stale => AppColors.warning(context),
@@ -458,11 +521,11 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
       NseFeedState.empty || NseFeedState.loading => cs.onSurfaceVariant,
     };
     final stateLabel = switch (state) {
-      NseFeedState.live => 'LIVE',
-      NseFeedState.stale => 'STALE',
-      NseFeedState.offline => 'OFFLINE',
-      NseFeedState.empty => 'EMPTY',
-      NseFeedState.loading => 'LOADING',
+      NseFeedState.live => s.t('nse.live'),
+      NseFeedState.stale => s.t('nse.stale'),
+      NseFeedState.offline => s.t('nse.offline'),
+      NseFeedState.empty => s.t('nse.emptyState'),
+      NseFeedState.loading => s.t('nse.loading'),
     };
 
     return SoftCard(
@@ -483,7 +546,7 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      open ? 'Market is open' : 'Market is closed',
+                      open ? s.t('nse.marketOpen') : s.t('nse.marketClosed'),
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 16,
@@ -491,7 +554,7 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '9:00 AM – 3:00 PM EAT, weekdays',
+                      s.t('nse.hours'),
                       style: TextStyle(
                         fontSize: 12.5,
                         color: cs.onSurfaceVariant,
@@ -500,71 +563,122 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
                   ],
                 ),
               ),
-              _Pill(
-                label: open ? 'OPEN' : 'CLOSED',
-                color: open ? AppColors.income(context) : cs.onSurfaceVariant,
-              ),
             ],
           ),
           const SizedBox(height: 12),
-          const Divider(height: 1),
-          const SizedBox(height: 10),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
             children: [
               _Pill(label: stateLabel, color: stateColor),
+              _Pill(
+                label: open ? s.t('nse.open') : s.t('nse.closed'),
+                color: open ? AppColors.income(context) : cs.onSurfaceVariant,
+              ),
+              _Pill(label: s.t('nse.delayed'), color: cs.primary),
               if (_sandbox) ...[
-                const SizedBox(width: 8),
-                _Pill(label: 'Sandbox data', color: AppColors.warning(context)),
+                _Pill(
+                  label: s.t('nse.sandbox'),
+                  color: AppColors.warning(context),
+                ),
               ],
               if (_sample) ...[
-                const SizedBox(width: 8),
-                _Pill(label: 'Sample data', color: AppColors.warning(context)),
-              ],
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _lastGoodAt == null
-                      ? (state == NseFeedState.loading
-                          ? 'Waiting for the first fetch…'
-                          : 'No feed data yet')
-                      : 'Updated ${_eatTime(_lastGoodAt!)} · '
-                          '${_relative(_lastGoodAt!)}',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                _Pill(
+                  label: s.t('nse.sample'),
+                  color: AppColors.warning(context),
                 ),
-              ),
+              ],
             ],
           ),
+          const SizedBox(height: 8),
+          Text(
+            _lastGoodAt == null
+                ? (state == NseFeedState.loading
+                    ? s.t('nse.waitingFirst')
+                    : s.t('nse.noDataYet'))
+                : s.f('nse.updated', {
+                    'time': _eatTime(_lastGoodAt!),
+                    'relative': _relative(_lastGoodAt!, s, _now()),
+                  }),
+            style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+          ),
+          if (!open) ...[
+            const SizedBox(height: 2),
+            Text(
+              s.f('nse.reopens', {'time': _nextOpenTime(_now())}),
+              style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+            ),
+          ],
         ],
       ),
     );
   }
 
+  /// The next weekday 09:00 EAT, formatted HH:MM, for the closed-state line.
+  String _nextOpenTime(DateTime now) {
+    final eat = now.toUtc().add(const Duration(hours: 3));
+    var candidate = DateTime(eat.year, eat.month, eat.day, 9, 0);
+    while (candidate.weekday >= DateTime.saturday ||
+        (candidate.year == eat.year &&
+            candidate.month == eat.month &&
+            candidate.day == eat.day &&
+            candidate.isBefore(eat))) {
+      candidate = candidate.add(const Duration(days: 1));
+    }
+    return '${candidate.hour.toString().padLeft(2, '0')}:00';
+  }
+
   Widget _feedCard(BuildContext context) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     return SoftCard(
+      key: _feedCardKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Feed', style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 4),
-          Text(
-            'JSON URL polled while this screen is open. Defaults to the local '
-            'proxy on port 3000; use a static JSON URL (data branch or Pages) '
-            'for a hosted feed. On a physical phone use your PC LAN IP '
-            '(for example http://192.168.1.10:3000/api/nse), not the emulator '
-            'address.',
-            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              IconBadge(
+                icon: Icons.cloud_outlined,
+                color: cs.primary,
+                size: 40,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.t('nse.feed'),
+                      style: textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      s.t('nse.feedHint'),
+                      style: textTheme.bodySmall
+                          ?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           TextField(
             controller: _urlController,
+            focusNode: _urlFocus,
             keyboardType: TextInputType.url,
             autocorrect: false,
-            decoration: const InputDecoration(
-              labelText: 'Quotes URL',
-              hintText: 'https://host/nse.json',
-              border: OutlineInputBorder(),
+            onChanged: (_) {
+              if (_urlError != null) setState(() => _urlError = null);
+            },
+            decoration: InputDecoration(
+              labelText: s.t('nse.urlLabel'),
+              hintText: s.t('nse.urlHint'),
+              border: const OutlineInputBorder(),
+              errorText: _urlError,
             ),
           ),
           const SizedBox(height: 12),
@@ -572,30 +686,31 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
             controller: _keyController,
             autocorrect: false,
             decoration: InputDecoration(
-              labelText: 'Proxy API key (optional)',
-              hintText: 'Only if the proxy requires one',
+              labelText: s.t('nse.keyLabel'),
+              hintText: s.t('nse.keyHint'),
+              helperText: s.t('nse.keyStored'),
               border: const OutlineInputBorder(),
             ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              FilledButton(
-                onPressed: _fetching ? null : () => unawaited(_saveSettings()),
-                child: const Text('Save & refresh'),
-              ),
-              const SizedBox(width: 8),
-              TextButton(
-                onPressed: _fetching ? null : _resetFeed,
-                child: const Text('Use default'),
-              ),
-            ],
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _fetching ? null : () => unawaited(_saveSettings()),
+            icon: const Icon(Icons.save_outlined, size: 18),
+            label: Text(s.t('nse.saveRefresh')),
+          ),
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _fetching ? null : _resetFeed,
+              icon: const Icon(Icons.restore, size: 18),
+              label: Text(s.t('nse.useDefault')),
+            ),
           ),
           const SizedBox(height: 8),
           Text(
-            'Quotes refresh every 60 seconds while the market is open, then '
-            'every 5 minutes when closed. This screen only reads the feed.',
-            style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+            s.t('nse.refreshHint'),
+            style: textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
           ),
         ],
       ),
@@ -604,91 +719,420 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
 }
 
 class _QuoteRow extends StatelessWidget {
-  const _QuoteRow({required this.ticker});
+  const _QuoteRow({required this.ticker, required this.maxMove});
 
   final NseTicker ticker;
 
+  /// Largest absolute move on the board, used to scale the range bar.
+  final double maxMove;
+
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     final change = ticker.change;
-    final up = (change ?? 0) >= 0;
+    final changePercent = ticker.changePercent;
+    final price = ticker.price;
+    final up = change != null && change > 0;
+    final down = change != null && change < 0;
+    final flat = change == null || change == 0;
     final color = change == null
         ? cs.onSurfaceVariant
-        : (up ? AppColors.income(context) : AppColors.expense(context));
+        : up
+            ? AppColors.income(context)
+            : down
+                ? AppColors.expense(context)
+                : cs.onSurfaceVariant;
+    final arrow = change == null
+        ? Icons.remove_rounded
+        : up
+            ? Icons.arrow_upward_rounded
+            : down
+                ? Icons.arrow_downward_rounded
+                : Icons.remove_rounded;
+    final direction = change == null
+        ? s.t('nse.unavailable')
+        : up
+            ? s.t('nse.up')
+            : down
+                ? s.t('nse.down')
+                : s.t('nse.unchanged');
+    final changeText = change == null
+        ? '—'
+        : '${up ? '+' : ''}${change.toStringAsFixed(2)} '
+            '(${changePercent == null ? '—' : '${changePercent.toStringAsFixed(2)}%'})';
+    final priceText = ksh2(price);
     final meta = <String>[
-      if (ticker.volume != null) '${compact(ticker.volume!)} traded',
+      if (ticker.volume != null)
+        s.f('nse.traded', {'count': compact(ticker.volume!)}),
       if (ticker.dividendYield != null)
-        'yield ${ticker.dividendYield!.toStringAsFixed(2)}%',
+        s.f('nse.yield', {'value': ticker.dividendYield!.toStringAsFixed(2)}),
     ];
+    final name = ticker.name?.isNotEmpty == true ? ticker.name! : ticker.symbol;
+
+    final parts = <String>['$name ${ticker.symbol}', 'Price $priceText'];
+    if (change == null) {
+      parts.add(s.t('nse.unavailable'));
+    } else {
+      parts.add('$direction $changeText');
+    }
+    if (meta.isNotEmpty) parts.addAll(meta);
+    final semantics = parts.join('. ');
 
     return FadeSlideIn(
       index: 0,
       child: SoftCard(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    ticker.symbol,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    ticker.name ?? '',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: cs.onSurfaceVariant,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (meta.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      meta.join(' · '),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: cs.onSurfaceVariant.withValues(alpha: 0.85),
+        child: Semantics(
+          label: semantics,
+          child: ExcludeSemantics(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final stacked = constraints.maxWidth < 340;
+                if (stacked) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  ticker.symbol,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  name,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            priceText,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ],
                       ),
+                      const SizedBox(height: 4),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Icon(arrow, size: 14, color: color),
+                          const SizedBox(width: 2),
+                          Expanded(
+                            child: Text(
+                              changeText,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: color,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (meta.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          meta.join(' · '),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: cs.onSurfaceVariant.withValues(alpha: 0.85),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                      const SizedBox(height: 6),
+                      _QuoteTrendRow(
+                        change: change,
+                        price: price,
+                        maxMove: maxMove,
+                        color: color,
+                        flat: flat,
+                      ),
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                ticker.symbol,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                name,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              priceText,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(arrow, size: 14, color: color),
+                                const SizedBox(width: 2),
+                                Flexible(
+                                  child: Text(
+                                    changeText,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: color,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    if (meta.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        meta.join(' · '),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: cs.onSurfaceVariant.withValues(alpha: 0.85),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                    const SizedBox(height: 6),
+                    _QuoteTrendRow(
+                      change: change,
+                      price: price,
+                      maxMove: maxMove,
+                      color: color,
+                      flat: flat,
                     ),
                   ],
-                ],
-              ),
+                );
+              },
             ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  ksh2(ticker.price),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  change == null
-                      ? '—'
-                      : '${up ? '+' : ''}${change.toStringAsFixed(2)} '
-                          '(${ticker.changePercent == null ? '—' : '${ticker.changePercent!.toStringAsFixed(2)}%'})',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: color,
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// Trend sparkline plus a relative range bar for a quote's day move.
+///
+/// The sparkline uses the two points the feed actually provides (previous
+/// close and last price) and the range bar scales the move against the
+/// largest move on screen. Neither relies on colour: the row also shows an
+/// arrow and signed text.
+class _QuoteTrendRow extends StatelessWidget {
+  const _QuoteTrendRow({
+    required this.change,
+    required this.price,
+    required this.maxMove,
+    required this.color,
+    required this.flat,
+  });
+
+  final double? change;
+  final double price;
+  final double maxMove;
+  final Color color;
+  final bool flat;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final move = change;
+    return SizedBox(
+      height: 22,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (move != null && !flat)
+            SizedBox(
+              width: 56,
+              height: 22,
+              child: CustomPaint(
+                painter:
+                    _TrendPainter(change: move, price: price, color: color),
+              ),
+            )
+          else
+            const SizedBox(width: 56),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _MoveBar(
+              change: change,
+              maxMove: maxMove,
+              color: color,
+              track: cs.surfaceContainerHighest,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MoveBar extends StatelessWidget {
+  const _MoveBar({
+    required this.change,
+    required this.maxMove,
+    required this.color,
+    required this.track,
+  });
+
+  final double? change;
+  final double maxMove;
+  final Color color;
+  final Color track;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = change ?? 0;
+    final magnitude =
+        maxMove <= 0 ? 0.0 : (value.abs() / maxMove).clamp(0.0, 1.0).toDouble();
+    return SizedBox(
+      height: 12,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final center = width / 2;
+          final length =
+              (width * 0.5 * magnitude).clamp(0.0, width / 2).toDouble();
+          final positive = value >= 0;
+          final left = positive ? center : center - length;
+          final right = positive ? center + length : center;
+          return Stack(
+            children: [
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 5,
+                height: 2,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: track,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: left,
+                width: (right - left).clamp(0.0, double.infinity).toDouble(),
+                top: 4,
+                height: 4,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Center(
+                child: Container(
+                  width: 1,
+                  height: 12,
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurfaceVariant
+                      .withValues(alpha: 0.4),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _TrendPainter extends CustomPainter {
+  const _TrendPainter({
+    required this.change,
+    required this.price,
+    required this.color,
+  });
+
+  final double change;
+  final double price;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final last = Offset(size.width - 3, size.height - 4);
+    final scale = (size.height - 12).clamp(0.0, double.infinity).toDouble();
+    final relative = (change / (price == 0 ? 1 : price)).clamp(-0.35, 0.35);
+    final previous = Offset(3, last.dy - relative.toDouble() * scale);
+    final fill = Path()
+      ..moveTo(previous.dx, previous.dy)
+      ..lineTo(last.dx, last.dy)
+      ..lineTo(last.dx, size.height)
+      ..lineTo(previous.dx, size.height)
+      ..close();
+    canvas.drawPath(fill, Paint()..color = color.withValues(alpha: 0.14));
+    canvas.drawLine(
+      previous,
+      last,
+      Paint()
+        ..color = color
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(last, 2.4, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TrendPainter old) =>
+      old.change != change || old.price != price || old.color != color;
 }
 
 class _Pill extends StatelessWidget {
@@ -722,21 +1166,42 @@ class _Banner extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.message,
+    this.actionLabel,
+    this.onAction,
   });
 
   final IconData icon;
   final Color color;
   final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
     return SoftCard(
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color),
-          const SizedBox(width: 12),
-          Expanded(child: Text(message, style: const TextStyle(fontSize: 13))),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: color),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: Text(message, style: const TextStyle(fontSize: 13))),
+            ],
+          ),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonalIcon(
+                onPressed: onAction,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: Text(actionLabel!),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -760,8 +1225,7 @@ class _Disclaimer extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          'Quotes are cached on this device and are not real-time. '
-          'The feed is read-only.',
+          AppStrings.of(context).t('nse.cachedNote'),
           style: TextStyle(
             fontSize: 11,
             color: cs.onSurfaceVariant.withValues(alpha: 0.8),
@@ -780,10 +1244,10 @@ String _eatTime(DateTime when) {
 }
 
 /// Human-readable age of [when] relative to now.
-String _relative(DateTime when) {
-  final diff = DateTime.now().difference(when);
-  if (diff.inSeconds < 60) return 'just now';
-  if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-  if (diff.inHours < 24) return '${diff.inHours}h ago';
-  return '${diff.inDays}d ago';
+String _relative(DateTime when, AppStrings s, DateTime now) {
+  final diff = now.difference(when);
+  if (diff.inSeconds < 60) return s.t('nse.justNow');
+  if (diff.inMinutes < 60) return s.f('nse.minAgo', {'n': '${diff.inMinutes}'});
+  if (diff.inHours < 24) return s.f('nse.hourAgo', {'n': '${diff.inHours}'});
+  return s.f('nse.dayAgo', {'n': '${diff.inDays}'});
 }

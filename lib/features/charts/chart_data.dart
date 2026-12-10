@@ -446,8 +446,9 @@ List<_Segment> _segments(ChartRangeWindow window) {
 }
 
 String _labelFor(_Segment segment, ChartRangeWindow window) {
-  if (window.kind == ChartRange.week)
+  if (window.kind == ChartRange.week) {
     return DateFormat('EEE').format(segment.start);
+  }
   if (window.kind == ChartRange.custom && window.dayCount <= 92) {
     return DateFormat('d MMM').format(segment.start);
   }

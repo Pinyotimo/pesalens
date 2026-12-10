@@ -118,7 +118,8 @@ void main() {
   });
 
   test('background delay locks only after the configured time', () async {
-    await controller.enable(pin: '1234', lockDelay: const Duration(seconds: 10));
+    await controller.enable(
+        pin: '1234', lockDelay: const Duration(seconds: 10));
     controller.onPause();
     clock.advance(const Duration(seconds: 5));
     controller.onResume();
@@ -176,8 +177,7 @@ void main() {
     expect(storage.config, isNull);
   });
 
-  testWidgets('settings screen enables and disables app lock',
-      (tester) async {
+  testWidgets('settings screen enables and disables app lock', (tester) async {
     final disabledController = AppLockController(
       storage: storage,
       biometrics: biometrics,
@@ -254,10 +254,10 @@ void main() {
     await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
     expect(lockedController.locked, isFalse);
+    expect(find.text('Pesa Planner is locked'), findsNothing);
   });
 
-  testWidgets('gate rejects a wrong PIN with a visible error',
-      (tester) async {
+  testWidgets('gate rejects a wrong PIN with a visible error', (tester) async {
     await storage.save(AppLockConfig.create(pin: '1234'));
     final lockedController = AppLockController(
       storage: storage,
@@ -288,8 +288,7 @@ void main() {
     expect(find.text('Pesa Planner is locked'), findsOneWidget);
   });
 
-  testWidgets('gate unlocks with biometrics when enabled',
-      (tester) async {
+  testWidgets('gate unlocks with biometrics when enabled', (tester) async {
     await storage.save(
       AppLockConfig.create(pin: '1234', biometricsEnabled: true),
     );
@@ -328,7 +327,8 @@ void main() {
 // keeps the test free of a second import path.
 class PinHasherTest {
   static String newSalt() => _testSalt();
-  static String hash(String pin, String salt, int iterations) => _testHash(pin, salt, iterations);
+  static String hash(String pin, String salt, int iterations) =>
+      _testHash(pin, salt, iterations);
   static bool verify(String pin, String salt, String hash, int iterations) =>
       _testVerify(pin, salt, hash, iterations);
 }

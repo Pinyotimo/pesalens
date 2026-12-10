@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/localization.dart';
 import '../../data/database.dart';
 import 'tag_store.dart';
 
@@ -121,7 +122,11 @@ class _TagPickerSheetState extends State<TagPickerSheet> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not update tags: $e')),
+        SnackBar(
+          content: Text(
+            AppStrings.of(context).f('tagpicker.updateError', {'error': '$e'}),
+          ),
+        ),
       );
     }
   }
@@ -156,7 +161,11 @@ class _TagPickerSheetState extends State<TagPickerSheet> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not create tag: $e')),
+        SnackBar(
+          content: Text(
+            AppStrings.of(context).f('tagpicker.createError', {'error': '$e'}),
+          ),
+        ),
       );
     }
   }
@@ -164,6 +173,7 @@ class _TagPickerSheetState extends State<TagPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final s = AppStrings.of(context);
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -179,7 +189,7 @@ class _TagPickerSheetState extends State<TagPickerSheet> {
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(context, _dirty),
-                  child: const Text('Done'),
+                  child: Text(s.t('tagpicker.done')),
                 ),
               ],
             ),
@@ -190,8 +200,8 @@ class _TagPickerSheetState extends State<TagPickerSheet> {
                   child: TextField(
                     controller: _newName,
                     textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(
-                      hintText: 'New tag name (without #)',
+                    decoration: InputDecoration(
+                      hintText: s.t('tagpicker.newHint'),
                       isDense: true,
                       border: OutlineInputBorder(),
                     ),
@@ -199,7 +209,10 @@ class _TagPickerSheetState extends State<TagPickerSheet> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                FilledButton(onPressed: _create, child: const Text('Create')),
+                FilledButton(
+                  onPressed: _create,
+                  child: Text(s.t('tagpicker.create')),
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -207,7 +220,7 @@ class _TagPickerSheetState extends State<TagPickerSheet> {
               const LinearProgressIndicator()
             else if (_tags.isEmpty)
               Text(
-                'No tags yet. Create one above to get started.',
+                s.t('tagpicker.empty'),
                 style: TextStyle(color: cs.onSurfaceVariant),
               )
             else

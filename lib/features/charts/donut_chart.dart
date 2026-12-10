@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/categories.dart';
 import '../../core/format.dart';
+import '../../core/localization.dart';
 import '../../core/styling.dart';
 import 'chart_card.dart';
 import 'chart_data.dart';
@@ -17,13 +18,13 @@ class CategoryDonut extends StatefulWidget {
   const CategoryDonut({
     super.key,
     required this.slices,
-    this.centerTitle = 'Total spent',
+    this.centerTitle,
     this.size = 230,
     this.onSelected,
   });
 
   final List<ChartCategory> slices;
-  final String centerTitle;
+  final String? centerTitle;
 
   /// Diameter of the pie; the caller keeps it within the card width.
   final double size;
@@ -40,13 +41,15 @@ class _CategoryDonutState extends State<CategoryDonut> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final total = widget.slices.fold<double>(0, (sum, s) => sum + s.value);
+    final s = AppStrings.of(context);
+    final total =
+        widget.slices.fold<double>(0, (sum, slice) => sum + slice.value);
     if (total <= 0) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'No spending in this period',
+            s.t('chart.emptyNoSpending'),
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
@@ -59,7 +62,8 @@ class _CategoryDonutState extends State<CategoryDonut> {
     final selected = _selected >= 0 && _selected < widget.slices.length
         ? widget.slices[_selected]
         : null;
-    final animation = AppMotion.duration(context, const Duration(milliseconds: 500));
+    final animation =
+        AppMotion.duration(context, const Duration(milliseconds: 500));
 
     return SizedBox(
       width: widget.size,
@@ -110,7 +114,8 @@ class _CategoryDonutState extends State<CategoryDonut> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    selected?.name ?? widget.centerTitle,
+                    selected?.name ??
+                        (widget.centerTitle ?? s.t('chart.totalSpent')),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
@@ -131,8 +136,12 @@ class _CategoryDonutState extends State<CategoryDonut> {
                   const SizedBox(height: 2),
                   Text(
                     selected == null
-                        ? '${widget.slices.length} categor${widget.slices.length == 1 ? 'y' : 'ies'}'
-                        : '${(selected.value / total * 100).toStringAsFixed(0)}% of spending',
+                        ? s.f('chart.categoriesCount',
+                            {'n': '${widget.slices.length}'})
+                        : s.f('chart.ofSpending', {
+                            'pct': (selected.value / total * 100)
+                                .toStringAsFixed(0)
+                          }),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
@@ -153,16 +162,17 @@ class CategoryDonutCard extends StatelessWidget {
   const CategoryDonutCard({
     super.key,
     required this.categories,
-    this.centerTitle = 'Total spent',
+    this.centerTitle,
   });
 
   final List<ChartCategory> categories;
-  final String centerTitle;
+  final String? centerTitle;
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final total = categories.fold<double>(0, (sum, c) => sum + c.value);
-    final shown = _withOther(categories);
+    final shown = _withOther(categories, s.t('chart.other'));
     final rows = [
       for (final c in categories)
         [
@@ -172,33 +182,41 @@ class CategoryDonutCard extends StatelessWidget {
         ],
     ];
     final summary = categories.isEmpty
-        ? 'No spending in this period.'
-        : 'Spending by category, total ${ksh(total)}. '
-            '${categories.map((c) => '${c.name} ${ksh(c.value)}').join('. ')}.';
+        ? s.t('chart.donutSummaryEmpty')
+        : s.f('chart.donutSummary',
+            {'total': ksh(total), 'items': _items(categories)});
 
     return ChartCard(
-      title: 'Spending by category',
-      subtitle: 'Tap a slice to inspect it',
+      title: s.t('chart.spendingByCategory'),
+      subtitle: s.t('chart.sliceHint'),
       semanticsLabel: summary,
       chart: total <= 0
-          ? const ChartEmpty(label: 'No spending in this period')
+          ? ChartEmpty(label: s.t('chart.emptyNoSpending'))
           : CategoryDonut(
               slices: shown,
-              centerTitle: centerTitle,
+              centerTitle: centerTitle ?? s.t('chart.totalSpent'),
               onSelected: (_) {},
             ),
-      columns: const ['Category', 'Amount', 'Share'],
+      columns: [
+        s.t('chart.category'),
+        s.t('chart.amount'),
+        s.t('chart.share'),
+      ],
       rows: rows,
     );
   }
 
-  /// Keeps the pie readable: at most 8 slices, the rest become "Other".
-  static List<ChartCategory> _withOther(List<ChartCategory> categories) {
+  String _items(List<ChartCategory> categories) =>
+      categories.map((c) => '${c.name} ${ksh(c.value)}').join('. ');
+
+  /// Keeps the pie readable: at most 8 slices, the rest become [otherLabel].
+  static List<ChartCategory> _withOther(
+      List<ChartCategory> categories, String otherLabel) {
     if (categories.length <= 8) return categories;
     return [
       ...categories.sublist(0, 8),
       ChartCategory(
-        'Other',
+        otherLabel,
         categories.sublist(8).fold<double>(0, (sum, c) => sum + c.value),
       ),
     ];

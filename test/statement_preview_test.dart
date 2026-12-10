@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -245,6 +248,26 @@ void main() {
       final button = tester.widget<FilledButton>(find.byType(FilledButton));
       expect(button.onPressed, isNull);
       expect((await db.all()), hasLength(1));
+    });
+
+    testWidgets('a PDF shows a clear unsupported message and imports nothing',
+        (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: StatementPreviewScreen(
+            db: db,
+            csv: '',
+            bytes: Uint8List.fromList(utf8.encode('%PDF-1.4\n%fake pdf\n')),
+            sourceName: 'statement.pdf',
+          ),
+        ),
+      ));
+      await _pump(tester);
+
+      expect(
+          find.text("PDF statements aren't supported yet"), findsNWidgets(2));
+      expect(find.textContaining('Nothing has been imported'), findsOneWidget);
+      expect((await db.all()), isEmpty);
     });
 
     testWidgets('a malformed CSV shows an error and imports nothing',

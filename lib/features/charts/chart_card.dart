@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
+import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 
@@ -51,56 +51,102 @@ class _ChartCardState extends State<ChartCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = AppStrings.of(context);
     final withTable = widget.rows.isNotEmpty;
     final showTable = _showTableEffective;
 
     return SoftCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final narrow = c.maxWidth < 360;
+          final header = narrow
+              ? SizedBox(
+                  width: c.maxWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.title, style: theme.textTheme.titleMedium),
+                      if (widget.subtitle != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.subtitle!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      if (withTable) ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: () =>
+                                setState(() => _showTable = !_showTable),
+                            icon: Icon(showTable
+                                ? Icons.show_chart_rounded
+                                : Icons.table_rows_rounded),
+                            label: Text(showTable
+                                ? s.t('chart.showChart')
+                                : s.t('chart.dataTable')),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ))
+              : Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(widget.title, style: theme.textTheme.titleMedium),
-                    if (widget.subtitle != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        widget.subtitle!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(widget.title,
+                              style: theme.textTheme.titleMedium),
+                          if (widget.subtitle != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              widget.subtitle!,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ],
+                    ),
+                    if (withTable)
+                      TextButton.icon(
+                        onPressed: () =>
+                            setState(() => _showTable = !_showTable),
+                        icon: Icon(showTable
+                            ? Icons.show_chart_rounded
+                            : Icons.table_rows_rounded),
+                        label: Text(showTable
+                            ? s.t('chart.showChart')
+                            : s.t('chart.dataTable')),
+                      ),
                   ],
-                ),
-              ),
-              if (withTable)
-                TextButton.icon(
-                  onPressed: () => setState(() => _showTable = !_showTable),
-                  icon: Icon(showTable
-                      ? Icons.show_chart_rounded
-                      : Icons.table_rows_rounded),
-                  label: Text(showTable ? 'Chart' : 'Data table'),
-                ),
+                );
+          final body = showTable
+              ? Semantics(
+                  container: true,
+                  label:
+                      '${widget.title} data table, ${widget.rows.length} rows',
+                  child: _DataTable(columns: widget.columns, rows: widget.rows),
+                )
+              : Semantics(
+                  label: widget.semanticsLabel ?? widget.title,
+                  child: ExcludeSemantics(child: widget.chart),
+                );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              header,
+              const SizedBox(height: 12),
+              body,
             ],
-          ),
-          const SizedBox(height: 12),
-          if (showTable)
-            Semantics(
-              container: true,
-              label: '${widget.title} data table, ${widget.rows.length} rows',
-              child: _DataTable(columns: widget.columns, rows: widget.rows),
-            )
-          else
-            Semantics(
-              label: widget.semanticsLabel ?? widget.title,
-              child: ExcludeSemantics(child: widget.chart),
-            ),
-        ],
+          );
+        },
       ),
     );
   }

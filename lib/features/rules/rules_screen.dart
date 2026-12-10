@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization.dart';
 import '../../core/categories.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
@@ -23,19 +24,20 @@ class _RulesScreenState extends State<RulesScreen> {
       });
 
   Future<void> _edit(RuleSummary rule) async {
+    final s = AppStrings.of(context);
     final cats = await widget.db.allCategories();
     if (!mounted) return;
     final cs = Theme.of(context).colorScheme;
     final picked = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Edit rule'),
+        title: Text(s.t('rules.editTitle')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Payee',
+              Text(s.t('rules.payee'),
                   style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
               Text(rule.pattern,
                   style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -59,7 +61,8 @@ class _RulesScreenState extends State<RulesScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(s.t('rules.cancel'))),
         ],
       ),
     );
@@ -68,18 +71,17 @@ class _RulesScreenState extends State<RulesScreen> {
     if (!mounted) return;
     _reload();
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-          content: Text('Rule updated · $moved transaction(s) re-categorised')),
+      SnackBar(content: Text(s.f('rules.updated', {'n': '$moved'}))),
     );
   }
 
   Future<void> _delete(RuleSummary rule) async {
+    final s = AppStrings.of(context);
     final ok = await confirm(
       context,
-      title: 'Delete rule?',
-      message: '"${rule.pattern}" will no longer be auto-categorised. '
-          'Transactions that already use a category keep it.',
-      action: 'Delete',
+      title: s.t('rules.deleteTitle'),
+      message: s.f('rules.deleteBody', {'pattern': rule.pattern}),
+      action: s.t('rules.delete'),
     );
     if (!ok) return;
     await widget.db.deleteRule(rule.pattern);
@@ -88,9 +90,10 @@ class _RulesScreenState extends State<RulesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Saved rules')),
+      appBar: AppBar(title: Text(s.t('rules.title'))),
       body: ContentWidth(
         child: FutureBuilder<List<RuleSummary>>(
           future: _future,
@@ -99,17 +102,17 @@ class _RulesScreenState extends State<RulesScreen> {
               return const Center(child: CircularProgressIndicator());
             }
             if (snap.hasError) {
-              return Center(child: Text('${snap.error}'));
+              return ScreenError(
+                message: s.t('rules.loadError'),
+                onRetry: _reload,
+              );
             }
             final rules = snap.data!;
             if (rules.isEmpty) {
               return EmptyState(
                 icon: Icons.auto_fix_normal_rounded,
-                title: 'No saved rules',
-                message:
-                    'When you apply a category to a payee, the rule is saved '
-                    'here. Edit or delete it from now on instead of hunting '
-                    'down an old transaction.',
+                title: s.t('rules.emptyTitle'),
+                message: s.t('rules.emptyBody'),
               );
             }
             return ListView(
@@ -125,8 +128,7 @@ class _RulesScreenState extends State<RulesScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Rules apply when new messages are imported. Deleting one '
-                            'does not change transactions already stored.',
+                            s.t('rules.infoBody'),
                             style: TextStyle(
                                 fontSize: 12.5, color: cs.onSurfaceVariant),
                           ),
@@ -160,8 +162,13 @@ class _RulesScreenState extends State<RulesScreen> {
                                           fontSize: 15)),
                                   const SizedBox(height: 2),
                                   Text(
-                                      '→ ${r.category} · used in ${r.uses} '
-                                      '${r.uses == 1 ? 'transaction' : 'transactions'}',
+                                      s.f('rules.usedIn', {
+                                        'category': r.category,
+                                        'n': '${r.uses}',
+                                        'transaction': r.uses == 1
+                                            ? 'transaction'
+                                            : 'transactions',
+                                      }),
                                       style: TextStyle(
                                           fontSize: 12.5,
                                           color: cs.onSurfaceVariant)),
@@ -170,10 +177,13 @@ class _RulesScreenState extends State<RulesScreen> {
                           PopupMenuButton<String>(
                             onSelected: (v) =>
                                 v == 'edit' ? _edit(r) : _delete(r),
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(value: 'edit', child: Text('Edit')),
+                            itemBuilder: (_) => [
                               PopupMenuItem(
-                                  value: 'del', child: Text('Delete')),
+                                  value: 'edit',
+                                  child: Text(s.t('rules.edit'))),
+                              PopupMenuItem(
+                                  value: 'del',
+                                  child: Text(s.t('rules.delete'))),
                             ],
                           ),
                         ]),

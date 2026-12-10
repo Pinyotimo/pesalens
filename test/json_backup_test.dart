@@ -79,10 +79,10 @@ void main() {
   });
 
   test('merge keeps existing rows and only adds what is missing', () async {
-    await seed(db, 'A1', TxType.sent, 1200,
-        DateTime(2026, 12, 2, 10), counterparty: 'NAIVAS');
-    await seed(db, 'A2', TxType.received, 300,
-        DateTime(2026, 12, 4, 10), counterparty: 'SALOM', category: 'Income');
+    await seed(db, 'A1', TxType.sent, 1200, DateTime(2026, 12, 2, 10),
+        counterparty: 'NAIVAS');
+    await seed(db, 'A2', TxType.received, 300, DateTime(2026, 12, 4, 10),
+        counterparty: 'SALOM', category: 'Income');
     final root = await const JsonBackupBuilder().buildRoot(db);
     final decoded = await const JsonBackupDecoder().decode(
       await const JsonBackupBuilder().encode(root),

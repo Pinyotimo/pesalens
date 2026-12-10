@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/profile.dart';
@@ -34,20 +35,21 @@ class MoreScreen extends StatelessWidget {
         MaterialPageRoute(builder: (_) => screen),
       );
 
-  Future<void> _share() {
+  Future<void> _share(BuildContext context) {
+    final s = AppStrings.of(context);
     return SharePlus.instance.share(
       ShareParams(
-        text: 'I track my M-Pesa spending and NSE holdings in Pesa Planner — '
-            'offline-first, on-device. Give it a go: https://example.com/mpesa_planner',
+        text: s.t('more.shareText'),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('More')),
+      appBar: AppBar(title: Text(s.t('more.title'))),
       body: ContentWidth(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
@@ -75,12 +77,14 @@ class MoreScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          profile.name.isEmpty ? 'Add your name' : profile.name,
+                          profile.name.isEmpty
+                              ? s.t('more.addName')
+                              : profile.name,
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Profile, theme and appearance',
+                          s.t('more.profileSubtitle'),
                           style: TextStyle(
                               fontSize: 12.5, color: cs.onSurfaceVariant),
                         ),
@@ -93,89 +97,89 @@ class MoreScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             ..._group(
-                          context,
-                          'Money & Assets',
-                          [
-                            _tile(
-                              context,
-                              icon: Icons.account_balance_wallet_rounded,
-                              title: 'Assets',
-                              subtitle: 'Cash, savings, loans and net worth',
-                              onTap: () => _open(context, AssetsScreen(db: db)),
-                            ),
-                          ],
-                        ),
-                        ..._group(
-                          context,
-                          'Analytics & Markets',
+              context,
+              s.t('more.groupMoney'),
+              [
+                _tile(
+                  context,
+                  icon: Icons.account_balance_wallet_rounded,
+                  title: s.t('more.assetsTitle'),
+                  subtitle: s.t('more.assetsSubtitle'),
+                  onTap: () => _open(context, AssetsScreen(db: db)),
+                ),
+              ],
+            ),
+            ..._group(
+              context,
+              s.t('more.groupAnalytics'),
               [
                 _tile(
                   context,
                   icon: Icons.insights_rounded,
-                  title: 'Reports',
-                  subtitle: 'Daily to annual, top payees, fees & Fuliza',
+                  title: s.t('more.reportsTitle'),
+                  subtitle: s.t('more.reportsSubtitle'),
                   onTap: () => _open(context, ReportsScreen(db: db)),
                 ),
                 _tile(
                   context,
                   icon: Icons.auto_awesome_rounded,
-                  title: 'AI Insights',
-                  subtitle: 'Batch-categorise payees with the proxy',
+                  title: s.t('more.aiTitle'),
+                  subtitle: s.t('more.aiSubtitle'),
                   onTap: () => _open(context, AiInsightsScreen(db: db)),
                 ),
                 _tile(
                   context,
                   icon: Icons.trending_up_rounded,
-                  title: 'NSE Market Watchout',
-                  subtitle: 'Watchlist and market status',
+                  title: s.t('more.nseTitle'),
+                  subtitle: s.t('more.nseSubtitle'),
                   onTap: () => _open(context, NseMarketScreen(db: db)),
                 ),
               ],
             ),
             ..._group(
               context,
-              'Organization',
+              s.t('more.groupOrganization'),
               [
                 _tile(
                   context,
                   icon: Icons.sell_rounded,
-                  title: 'Manage Categories',
-                  subtitle: 'Built-in and custom categories',
+                  title: s.t('more.categoriesTitle'),
+                  subtitle: s.t('more.categoriesSubtitle'),
                   onTap: () => _open(context, CategoriesScreen(db: db)),
                 ),
                 _tile(
                   context,
                   icon: Icons.label_rounded,
-                  title: 'Manage Tags',
-                  subtitle: 'Custom tags and saved payee rules',
+                  title: s.t('more.tagsTitle'),
+                  subtitle: s.t('more.tagsSubtitle'),
                   onTap: () => _open(context, TagsScreen(db: db)),
                 ),
               ],
             ),
             ..._group(
               context,
-              'Permissions & Preferences',
+              s.t('more.groupPermissions'),
               [
                 _tile(
                   context,
                   icon: Icons.sms_outlined,
-                  title: 'M-Pesa Messages & Permissions',
-                  subtitle: 'SMS access, disclosure and re-import',
+                  title: s.t('more.smsTitle'),
+                  subtitle: s.t('more.smsSubtitle'),
                   onTap: () => _open(context, SmsPermissionsScreen(db: db)),
                 ),
                 _tile(
                   context,
                   icon: Icons.notifications_active_outlined,
-                  title: 'Notifications',
-                  subtitle: 'Budget alerts, weekly summary, NSE alerts',
+                  title: s.t('more.notificationsTitle'),
+                  subtitle: s.t('more.notificationsSubtitle'),
                   onTap: () =>
-                      _open(context, const NotificationsSettingsScreen()),
+                      _open(context, NotificationsSettingsScreen(db: db)),
                 ),
                 _tile(
                   context,
                   icon: Icons.person_outline_rounded,
-                  title: 'Profile',
-                  subtitle: 'Name, theme mode and data options',
+                  title: s.t('more.profileTitle'),
+                  subtitle: s.t('more.profileSubtitle2'),
                   onTap: () => _open(
                     context,
                     SettingsScreen(
@@ -188,32 +192,32 @@ class MoreScreen extends StatelessWidget {
               ],
             ),
             ..._group(
-                          context,
-                          'Community',
-                          [
-                            _tile(
-                              context,
-                              icon: Icons.info_outline_rounded,
-                              title: 'About',
-                              subtitle: 'Why Pesa Planner, privacy and data',
-                              onTap: () => _open(
-                                context,
-                                AboutScreen(
-                                  db: db,
-                                  profile: profile,
-                                  themeController: themeController,
-                                ),
-                              ),
-                            ),
-                            _tile(
-                              context,
-                              icon: Icons.ios_share_rounded,
-                              title: 'Share with Friends',
-                              subtitle: 'Invite someone to track M-Pesa & NSE',
-                              onTap: _share,
-                            ),
-                          ],
-                        ),
+              context,
+              s.t('more.groupCommunity'),
+              [
+                _tile(
+                  context,
+                  icon: Icons.info_outline_rounded,
+                  title: s.t('more.aboutTitle'),
+                  subtitle: s.t('more.aboutSubtitle'),
+                  onTap: () => _open(
+                    context,
+                    AboutScreen(
+                      db: db,
+                      profile: profile,
+                      themeController: themeController,
+                    ),
+                  ),
+                ),
+                _tile(
+                  context,
+                  icon: Icons.ios_share_rounded,
+                  title: s.t('more.shareTitle'),
+                  subtitle: s.t('more.shareSubtitle'),
+                  onTap: () => _share(context),
+                ),
+              ],
+            ),
           ],
         ),
       ),

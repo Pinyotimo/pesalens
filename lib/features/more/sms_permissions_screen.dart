@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../core/localization.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
 import '../import/import_ui.dart';
@@ -55,6 +56,7 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
   /// picker is restricted to .csv and the result is shown in a dialog.
   Future<void> _importStatement() async {
     if (_busy) return;
+    final s = AppStrings.of(context);
 
     final List<PlatformFile>? files;
     try {
@@ -63,7 +65,7 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
         allowedExtensions: const ['csv'],
       );
     } catch (e) {
-      _snack('Could not open the file picker: $e');
+      _snack(s.f('sms.pickerError', {'error': '$e'}));
       return;
     }
     if (!mounted) return;
@@ -74,7 +76,7 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
     try {
       bytes = await file.readAsBytes();
     } catch (e) {
-      _snack('Could not read "${file.name}".');
+      _snack(s.f('sms.readError', {'file': file.name}));
       return;
     }
 
@@ -98,32 +100,33 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
   }
 
   Future<void> _showResult(StatementImportResult result) async {
+    final s = AppStrings.of(context);
     if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Statement import'),
+        title: Text(s.t('sms.resultTitle')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Scanned: ${result.scanned} rows'),
+            Text(s.f('sms.scanned', {'n': '${result.scanned}'})),
             const SizedBox(height: 8),
-            _resultLine(
-                Icons.add_circle_outline_rounded, 'Added', result.added),
-            _resultLine(
-                Icons.copy_all_rounded, 'Duplicates', result.duplicates),
+            _resultLine(Icons.add_circle_outline_rounded, s.t('sms.added'),
+                result.added),
+            _resultLine(Icons.copy_all_rounded, s.t('sms.duplicates'),
+                result.duplicates),
             if (result.skippedNotCompleted > 0)
-              _resultLine(Icons.block_rounded, 'Not completed',
+              _resultLine(Icons.block_rounded, s.t('sms.notCompleted'),
                   result.skippedNotCompleted),
-            _resultLine(
-                Icons.error_outline_rounded, 'Not recognised', result.unparsed),
+            _resultLine(Icons.error_outline_rounded, s.t('sms.notRecognised'),
+                result.unparsed),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('OK'),
+            child: Text(s.t('sms.ok')),
           ),
         ],
       ),
@@ -143,19 +146,20 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
       );
 
   Future<void> _showImportError(Object error, String fileName) async {
+    final s = AppStrings.of(context);
     final message = error is StatementFormatException
         ? error.message
-        : 'Could not read "$fileName": $error';
+        : s.f('sms.importError', {'file': fileName, 'error': '$error'});
     if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Could not import statement'),
+        title: Text(s.t('sms.errorTitle')),
         content: Text(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('OK'),
+            child: Text(s.t('sms.ok')),
           ),
         ],
       ),
@@ -172,11 +176,12 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final cs = Theme.of(context).colorScheme;
     final granted = _granted;
     final permanent = _status == PermissionStatus.permanentlyDenied;
     return Scaffold(
-      appBar: AppBar(title: const Text('M-Pesa Messages & Permissions')),
+      appBar: AppBar(title: Text(s.t('sms.title'))),
       body: ContentWidth(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
@@ -206,14 +211,17 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
                         children: [
                           Text(
                             granted
-                                ? 'SMS access granted'
-                                : 'SMS access not granted',
+                                ? s.t('sms.granted')
+                                : s.t('sms.notGranted'),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w700, fontSize: 16),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            _status?.name ?? 'Not checked yet',
+                            _status == null
+                                ? s.t('sms.status')
+                                : s.f('sms.statusLabel',
+                                    {'status': _status!.name}),
                             style: TextStyle(
                                 fontSize: 12.5, color: cs.onSurfaceVariant),
                           ),
@@ -232,40 +240,34 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
                 FilledButton.icon(
                   onPressed: _busy ? null : (granted ? null : _request),
                   icon: const Icon(Icons.sms_outlined),
-                  label: Text(granted ? 'Granted' : 'Allow SMS access'),
+                  label: Text(
+                      granted ? s.t('sms.grantedLabel') : s.t('sms.allow')),
                 ),
                 OutlinedButton.icon(
                   onPressed: () => openAppSettings(),
                   icon: const Icon(Icons.open_in_new_rounded),
-                  label: const Text('Open settings'),
+                  label: Text(s.t('sms.openSettings')),
                 ),
               ],
             ),
             if (permanent)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 10, left: 4),
                 child: Text(
-                  'Access is blocked. Allow Pesa Planner in Android '
-                  'Settings > Apps > Permissions > SMS, then return.',
+                  s.t('sms.blockedBody'),
                   style: TextStyle(fontSize: 12),
                 ),
               ),
             const SizedBox(height: 16),
-            const SoftCard(
+            SoftCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('How we use SMS access',
+                  Text(s.t('sms.howWeUse'),
                       style: TextStyle(fontWeight: FontWeight.w700)),
                   SizedBox(height: 6),
                   Text(
-                    'Pesa Planner reads the message inbox only to recognise '
-                    'M-Pesa and bank messages, parses them on this device, and '
-                    'never uploads message contents. Google Play requires this '
-                    'disclosure for SMS access. On Android 14 and newer only the '
-                    'default SMS app can read SMS, so if permission is denied '
-                    'here, set Pesa Planner as the default SMS app or re-import '
-                    'from that context.',
+                    s.t('sms.howWeUseBody'),
                     style: TextStyle(fontSize: 12.5, height: 1.35),
                   ),
                 ],
@@ -278,8 +280,8 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
                 children: [
                   const Icon(Icons.download_rounded),
                   const SizedBox(width: 12),
-                  const Expanded(
-                    child: Text('Re-import the whole inbox',
+                  Expanded(
+                    child: Text(s.t('sms.reimport'),
                         style: TextStyle(fontWeight: FontWeight.w600)),
                   ),
                   if (_busy)
@@ -304,13 +306,13 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Import statement (CSV)',
+                        Text(
+                          s.t('sms.importStatement'),
                           style: TextStyle(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'CSV only — PDF statements are not supported yet.',
+                          s.t('sms.csvOnly'),
                           style: TextStyle(
                               fontSize: 12.5, color: cs.onSurfaceVariant),
                         ),
@@ -329,7 +331,7 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
               ),
             ),
             const SizedBox(height: 20),
-            SectionHeader('Unparsed messages'),
+            SectionHeader(s.t('sms.unparsed')),
             const SizedBox(height: 8),
             FutureBuilder<List<String>>(
               future: _unparsed,
@@ -339,9 +341,9 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
                 }
                 final bodies = snap.data!;
                 if (bodies.isEmpty) {
-                  return const SoftCard(
+                  return SoftCard(
                     child: Text(
-                      'None. Every M-Pesa, bank and statement row was recognised.',
+                      s.t('sms.unparsedNone'),
                       style: TextStyle(fontSize: 13),
                     ),
                   );
