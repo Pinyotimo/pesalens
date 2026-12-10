@@ -1,0 +1,12 @@
+# Template for android/key.properties. Copy it to key.properties and fill in real values.
+#
+#   cp android/key.properties.example android/key.properties
+#
+# key.properties is git-ignored. Never commit it, and never commit the keystore
+# (*.keystore / *.jks) it points to.
+#
+# Paths are relative to the android/ directory; absolute paths also work.
+storeFile=my-release-key.keystore
+storePassword=change-me
+keyAlias=my-release-key
+keyPassword=change-me

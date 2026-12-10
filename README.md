@@ -148,6 +148,51 @@ Then set in the app's **AI Insights** screen: the endpoint (e.g. `http://192.168
 
 In the app, NSE Market Watch has a configurable feed URL and optional API key (default `http://10.0.2.2:3000/api/nse` when using the local proxy; on a physical phone use the PC LAN IP, e.g. `http://192.168.1.10:3000/api/nse`). The app's key is the **proxy** key (`PROXY_API_KEY`), not the MyStocks key. Point it at the proxy for cached MyStocks quotes, or at the published JSON (raw/data branch or Pages) for a static feed. The app shows a **Sandbox data** pill when the proxy source is `mystocks-sandbox`.
 
+## Building a release
+
+Android builds use Gradle. A release build signs with the release keystore when `android/key.properties` exists; otherwise it falls back to the debug key so local builds still work. Never distribute a debug-signed build.
+
+### Create a release keystore (once)
+
+```bash
+cd android
+keytool -genkeypair -v -keystore my-release-key.keystore -alias my-release-key \
+  -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Back up the keystore and both passwords somewhere safe. If they are lost, the application ID cannot be updated with a new signed build.
+
+### Configure signing
+
+```bash
+cp android/key.properties.example android/key.properties
+```
+
+Edit `android/key.properties` and set `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. `storeFile` is relative to `android/` (absolute paths also work). `key.properties` is git-ignored, as are `*.keystore` and `*.jks`; only `key.properties.example` (placeholders) is committed.
+
+Without `key.properties`, a release build falls back to the debug key so `flutter build` still works. Supply the file (or have CI write it from secrets) before any build you intend to distribute, and check the signing config in the build output.
+
+### Build
+
+```bash
+flutter build apk --release
+# build/app/outputs/flutter-apk/app-release.apk
+
+flutter build appbundle --release
+# build/app/outputs/bundle/release/app-release.aab
+```
+
+Or directly with Gradle:
+
+```bash
+cd android
+./gradlew clean assembleRelease bundleRelease
+```
+
+The application ID is still the placeholder `com.example.mpesa_planner`. Set the real ID in `android/app/build.gradle.kts` before publishing; changing it produces a different app that cannot update an existing install.
+
+This project is MIT licensed; see `LICENSE`.
+
 ## Android permissions and restrictions
 
 `android/app/src/main/AndroidManifest.xml` declares `READ_SMS` and `INTERNET`.
@@ -165,18 +210,51 @@ In the app, NSE Market Watch has a configurable feed URL and optional API key (d
 - **MyStocks is wired, but the supplied key is sandbox.** A sandbox key returns MyStocks-flagged data; the proxy labels it `mystocks-sandbox` and the app shows **Sandbox data**, not live. A production key (`pk_live_`) is needed for live/delayed quotes; without a key the workflow uses samples, which are labelled. Data is delayed and informational only. The proxy's `/api/nse` fails closed (503) when `PROXY_API_KEY` is unset, so configure the app's proxy key or point it at a published JSON URL.
 - **AI needs a running proxy and a provider key**; otherwise the app surfaces 401/429/503 guidance.
 - **Tag chips are not shown on Home's recent tiles** (Activity and transaction details show them) — a known gap.
-- Parser patterns are based on known message formats and may miss variants; there is no PDF/CSV statement backfill beyond the new CSV importer, no scheduled notifications, no report export, and no automatic backups.
+- Parser patterns are based on known message formats and may miss variants; there is no PDF/CSV statement backfill beyond the new CSV importer, no scheduled notifications and no automatic backups.
 
-## Remaining gaps / roadmap
+## Roadmap
 
-- [ ] Verify on a physical SM-A155F: restricted settings, live inbox import, unparsed view, CSV statement picker, export/restore and AI Insights against a running proxy.
-- [ ] PDF statement parsing (only if a pure-Dart extractor handles the file; otherwise keep CSV-only).
-- [ ] Scheduled notifications and automatic/periodic backups.
-- [ ] Report export (PDF/CSV).
-- [ ] Use a production MyStocks key (or another licensed feed) for live data; keep the sandbox/sample provenance labels and remove the sample fallback before publishing.
-- [ ] Show tag chips on Home's recent tiles.
-- [ ] Remove the unused `@anthropic-ai/sdk` dependency from the proxy once the provider module is confirmed independent (or keep it if a future provider needs it).
-- [ ] Tune parsers against real messages and add more bank formats.
+### Done
+- [x] M-Pesa and bank SMS parsing, duplicate protection, unparsed-message storage
+- [x] CSV statement import with preview screen and undo
+- [x] Categories, payee rules, bulk re-categorise, tags (details, Activity filter, bulk tag)
+- [x] Budgets, fees and Fuliza tracker, assets and net worth, NSE holdings valuation
+- [x] Reports with charts; filtered CSV and PDF export; full JSON backup with overwrite/merge restore
+- [x] AI insights (local-first, optional proxy wording/categorisation, dismiss and thumbs up/down)
+- [x] Proxy with Anthropic, GitHub Models, Groq and OpenAI-compatible providers
+- [x] Theming (light/dark/system, colour themes, dynamic colour), motion, reduce-motion support
+- [x] Navigation shell, deep-linkable routes, quick add, search
+- [x] App lock (biometric + hashed PIN, secure storage, hidden in app switcher)
+- [x] Onboarding flow and "Why Pesa Planner" section
+- [x] Chart set: donut, income/expense bars, spend trend, merchants, net worth, holdings
+
+### Undone
+- [ ] 1. Verify on a physical SM-A155F: restricted settings, live inbox import, unparsed view, CSV picker, export/restore, AI Insights against a running proxy
+- [ ] 2. Tag chips on Home's recent tiles
+- [ ] 3. Scheduled notifications (budget alerts, weekly summary, NSE alerts) and automatic backups
+- [ ] 4. PDF statement import (only if a pure-Dart extractor copes; otherwise stay CSV-only)
+- [ ] 5. Production MyStocks key for live data; remove the sample fallback before publishing
+- [ ] 6. Remove the unused `@anthropic-ai/sdk` dependency from the proxy
+- [ ] 7. Tune parsers on real (redacted) messages; add more bank formats
+- [ ] 8. Swahili copy option
+- [ ] 9. Release setup: real application ID, release signing config, LICENSE file
+
+<details>
+<summary>Prompts for each undone item</summary>
+
+Common preamble for every prompt: *"Read the existing code first and extend it; do not rewrite working features. Add tests for any logic, run `flutter analyze` and `flutter test`, and tell me what you could not verify. Ask before adding a dependency larger than a few hundred KB."*
+
+1. **Device verification** (manual, you run it): "Give me a step-by-step checklist to verify Pesa Planner on a physical Android 14 phone: enable restricted settings, grant READ_SMS, set the default SMS app, run inbox import, check the unparsed list, import a CSV statement, export then restore a backup, and run AI Insights against the local proxy. For each step state the expected result and what to report back if it fails. Then fix any bugs I report."
+2. **Home tag chips**: "Show tag chips on the recent transaction tiles on the Home screen, reusing the TagChip and tag_store logic that Activity already uses. Load tags for the visible transactions in one query, not one per tile. Add a widget test with tagged and untagged transactions."
+3. **Scheduled notifications and backups**: "Make the notification settings functional: schedule local notifications for budget 80%/100% alerts, a weekly spending summary and NSE price/dividend alerts, honouring the saved preferences and Android 13+ notification permission. Add optional automatic periodic backups (daily/weekly) to a user-chosen location, keeping the last N. Propose the package (e.g. flutter_local_notifications, workmanager) and its size before adding it. Test the scheduling logic with a fake clock."
+4. **PDF statement import**: "Evaluate whether a pure-Dart PDF text extractor can parse an M-Pesa statement PDF into the same rows the CSV importer uses. If it works on the redacted fixture, add it behind the existing preview screen, with duplicate skipping and undo; otherwise keep CSV-only and show a clear message when a PDF is picked. Never commit real statements."
+5. **Live NSE data**: "Switch the proxy and GitHub workflow to use a production MyStocks key when `MYSTOCKS_API_KEY` starts with `pk_live_`. Remove the sample fallback so missing data shows an empty or offline state, while keeping the live/sandbox provenance labels in the app. Update proxy tests and the README."
+6. **Proxy dependency**: "Confirm nothing in `proxy/` imports `@anthropic-ai/sdk`. If so, remove it from package.json and the lockfile, and run `npm test`."
+7. **Parsers**: "Add parser fixtures for message variants I paste (redacted: no names or phone numbers), fix any parser misses, and add formats for further banks I name. Keep unknown messages stored as unparsed."
+8. **Swahili**: "Add a Swahili copy option: set up localisation with an English/Swahili ARB setup, add a language selector in Settings that persists and applies without a restart, and translate onboarding, Home, navigation and the Settings screens first. Keep KES formatting and EAT times. Add a widget test that switches language."
+9. **Release setup**: "Set a real application ID and namespace in `android/app/build.gradle.kts` (I will tell you the ID), add a release signing config that reads from `key.properties` (git-ignored), add an MIT `LICENSE` file, and document building a release APK in the README."
+
+</details>
 
 ## Privacy
 
@@ -184,4 +262,4 @@ Transactions stay on your device. Do not commit real SMS, statements or screensh
 
 ## License
 
-Choose a license (e.g. MIT) and add a `LICENSE` file.
+This project is MIT licensed. See `LICENSE`.
