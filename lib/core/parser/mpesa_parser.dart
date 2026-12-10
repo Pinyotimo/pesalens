@@ -11,7 +11,7 @@ class MpesaParser {
   static final _balance =
       RegExp('New M-PESA balance is $_amt', caseSensitive: false);
   static final _fee =
-      RegExp('Transaction cost,\\s*$_amt', caseSensitive: false);
+      RegExp('Transaction (?:cost|fee),\\s*$_amt', caseSensitive: false);
 
   static final _airtime =
       RegExp('bought $_amt of airtime', caseSensitive: false);
@@ -19,10 +19,18 @@ class MpesaParser {
       'Fuliza M-PESA amount is $_amt(?:.*?Interest charged $_amt)?',
       caseSensitive: false,
       dotAll: true);
-  static final _withdraw = RegExp('Withdraw $_amt from\\s+(.+?)\\s+New M-PESA',
-      caseSensitive: false, dotAll: true);
-  static final _deposit = RegExp('Give $_amt cash to\\s+(.+?)\\s+New M-PESA',
-      caseSensitive: false, dotAll: true);
+  // The counterparty ends at the balance line or a fee line, so a fee or a
+  // missing balance never leaks into the name. A withdraw message may omit
+  // the balance line; without either terminator it stays unparsed.
+  static final _withdraw = RegExp(
+      'Withdraw $_amt from\\s+(.+?)'
+      '(?:\\s+(?:New M-PESA|Transaction cost|Transaction fee))',
+      caseSensitive: false,
+      dotAll: true);
+  static final _deposit = RegExp(
+      'Give $_amt cash to\\s+(.+?)(?:\\s+on\\s+\\d|\\s+New M-PESA)',
+      caseSensitive: false,
+      dotAll: true);
   static final _received = RegExp('received $_amt from\\s+(.+?)\\s+on\\s+\\d',
       caseSensitive: false, dotAll: true);
   static final _till = RegExp('$_amt paid to\\s+(.+?)\\.?\\s*on\\s+\\d',
@@ -35,6 +43,10 @@ class MpesaParser {
       caseSensitive: false, dotAll: true);
 
   static final _phoneTail = RegExp(r'\s*(\+?254|0)?[\d*]{8,12}$');
+
+  /// Punctuation and whitespace that never belong at the end of a party name
+  /// or an account number (e.g. the dot before "on 20/11/26").
+  static final _trailingSep = RegExp(r'[.,;:\s]+$');
 
   /// Returns null if the message is not a recognised M-Pesa transaction.
   static MpesaTransaction? parse(String sms) {
@@ -54,8 +66,8 @@ class MpesaParser {
           amount: amount,
           balance: balance,
           fee: feeOverride ?? fee,
-          counterparty: who == null ? null : _clean(who),
-          account: account,
+          counterparty: _clean(who),
+          account: account?.replaceAll(_trailingSep, ''),
           timestamp: ts,
           raw: raw,
         );
@@ -63,7 +75,7 @@ class MpesaParser {
     Match? m;
 
     if ((m = _airtime.firstMatch(raw)) != null) {
-      return make(TxType.airtime, _money(m!.group(1))!, who: 'Airtime');
+      return make(TxType.airtime, _money(m?.group(1))!, who: 'Airtime');
     }
     if ((m = _fuliza.firstMatch(raw)) != null) {
       return make(TxType.fuliza, _money(m!.group(1))!,
@@ -105,8 +117,14 @@ class MpesaParser {
   static double? _money(String? s) =>
       s == null ? null : double.tryParse(s.replaceAll(',', ''));
 
-  static String _clean(String s) =>
-      s.replaceAll(_phoneTail, '').replaceAll(RegExp(r'[.\s]+$'), '').trim();
+  /// Strips a trailing phone/masked number and punctuation so a recipient is
+  /// never stored as a bare number or with a trailing full stop.
+  static String? _clean(String? s) {
+    if (s == null) return null;
+    var v = s.replaceAll(_trailingSep, '').replaceAll(_phoneTail, '');
+    v = v.replaceAll(_trailingSep, '').trim();
+    return v.isEmpty ? null : v;
+  }
 
   static DateTime? _parseDate(String raw) {
     final m = _date.firstMatch(raw);

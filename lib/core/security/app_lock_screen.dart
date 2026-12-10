@@ -105,9 +105,22 @@ class _AppLockScreenState extends State<AppLockScreen> {
   bool _busy = false;
 
   @override
+  void initState() {
+    super.initState();
+    _pin.addListener(_onPinChanged);
+  }
+
+  @override
   void dispose() {
+    _pin.removeListener(_onPinChanged);
     _pin.dispose();
     super.dispose();
+  }
+
+  void _onPinChanged() {
+    // The Unlock button's enabled state depends on the PIN text; the TextField
+    // does not rebuild its parent, so rebuild here to keep it enabled.
+    if (mounted) setState(() {});
   }
 
   Future<void> _unlockWithPin() async {

@@ -533,6 +533,65 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+/// Failure state with a retry action.
+///
+/// Used in place of a raw exception string. The message reassures the user
+/// that local data is safe and the button gives them a way forward without
+/// leaving the screen.
+class ScreenError extends StatelessWidget {
+  final String message;
+  final VoidCallback? onRetry;
+  final String actionLabel;
+
+  const ScreenError({
+    super.key,
+    this.message =
+        'Could not load this screen. Your data is safe on this device.',
+    this.onRetry,
+    this.actionLabel = 'Try again',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Icon(Icons.error_outline_rounded, size: 48, color: cs.error),
+            const SizedBox(height: 12),
+            Text(
+              'Something went wrong',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            if (onRetry != null) ...[
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh_rounded),
+                label: Text(actionLabel),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Rounded progress bar that animates to [value] (0..1).
 ///
 /// Reduced motion shows the final value immediately.
