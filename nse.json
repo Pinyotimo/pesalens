@@ -1,0 +1,68 @@
+{
+  "quotes": [
+    {
+      "symbol": "SCOM",
+      "name": "Safaricom",
+      "price": 100,
+      "change": 1.5,
+      "changePercent": 1.52,
+      "volume": 1250000,
+      "dividendYield": 4.2,
+      "updatedAt": "2026-12-18T11:48:29.972Z"
+    },
+    {
+      "symbol": "EABL",
+      "name": "East Africa Breweries",
+      "price": 120,
+      "change": -0.8,
+      "changePercent": -0.66,
+      "volume": 320000,
+      "dividendYield": 3.1,
+      "updatedAt": "2026-12-18T11:48:29.972Z"
+    },
+    {
+      "symbol": "KTB",
+      "name": "KCB Group",
+      "price": 32,
+      "change": 0.4,
+      "changePercent": 1.27,
+      "volume": 980000,
+      "dividendYield": 5.4,
+      "updatedAt": "2026-12-18T11:48:29.972Z"
+    },
+    {
+      "symbol": "COOP",
+      "name": "Co-operative Bank",
+      "price": 18.5,
+      "change": 0.1,
+      "changePercent": 0.54,
+      "volume": 210000,
+      "dividendYield": 6.2,
+      "updatedAt": "2026-12-18T11:48:29.972Z"
+    },
+    {
+      "symbol": "UCI",
+      "name": "Umeme",
+      "price": 45,
+      "change": -1.2,
+      "changePercent": -2.59,
+      "volume": 75000,
+      "dividendYield": 0,
+      "updatedAt": "2026-12-18T11:48:29.972Z"
+    },
+    {
+      "symbol": "ABSA",
+      "name": "Absa Bank Kenya",
+      "price": 128,
+      "change": 2.1,
+      "changePercent": 1.66,
+      "volume": 140000,
+      "dividendYield": 7.5,
+      "updatedAt": "2026-12-18T11:48:29.972Z"
+    }
+  ],
+  "updatedAt": "2026-12-18T11:48:29.972Z",
+  "source": "sample",
+  "generatedAt": "2026-12-18T11:48:29.972Z",
+  "disclaimer": "Delayed, informational data. Not real-time and not investment advice."
+}
