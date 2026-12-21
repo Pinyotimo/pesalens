@@ -7,6 +7,7 @@ import '../../core/widgets.dart';
 import '../../core/theme.dart';
 import '../../data/database.dart';
 import '../assets/assets_screen.dart';
+import '../goals/goals_screen.dart';
 import '../ai/ai_insights_screen.dart';
 import '../categories/category_ui.dart';
 import '../more/about_screen.dart';
@@ -14,6 +15,7 @@ import '../more/nse_market_screen.dart';
 import '../more/sms_permissions_screen.dart';
 import '../more/tags_screen.dart';
 import '../notifications/notifications_settings_screen.dart';
+import '../privacy/privacy_screen.dart';
 import '../reports/reports_screen.dart';
 import '../settings/settings_screen.dart';
 
@@ -107,6 +109,13 @@ class MoreScreen extends StatelessWidget {
                   subtitle: s.t('more.assetsSubtitle'),
                   onTap: () => _open(context, AssetsScreen(db: db)),
                 ),
+                _tile(
+                  context,
+                  icon: Icons.savings_rounded,
+                  title: s.t('more.goalsTitle'),
+                  subtitle: s.t('more.goalsSubtitle'),
+                  onTap: () => _open(context, GoalsScreen(db: db)),
+                ),
               ],
             ),
             ..._group(
@@ -174,6 +183,13 @@ class MoreScreen extends StatelessWidget {
                   subtitle: s.t('more.notificationsSubtitle'),
                   onTap: () =>
                       _open(context, NotificationsSettingsScreen(db: db)),
+                ),
+                _tile(
+                  context,
+                  icon: Icons.privacy_tip_outlined,
+                  title: s.t('more.privacyTitle'),
+                  subtitle: s.t('more.privacySubtitle'),
+                  onTap: () => _open(context, const PrivacyScreen()),
                 ),
                 _tile(
                   context,

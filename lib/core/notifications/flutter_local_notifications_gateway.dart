@@ -48,6 +48,9 @@ class FlutterLocalNotificationsGateway implements NotificationGateway {
           importance: Importance.high,
           priority: Priority.high,
           icon: '@mipmap/ic_launcher',
+          // On a secure lock screen Android hides the text of a private
+          // notification (budget amounts, share prices) until unlocked.
+          visibility: NotificationVisibility.private,
         ),
         iOS: const DarwinNotificationDetails(
           presentAlert: true,

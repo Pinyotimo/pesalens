@@ -154,7 +154,9 @@ class _NotificationsSettingsScreenState
       if (checkResult != null) {
         _lastSent = checkResult.sent;
         _lastCheck = _notifications.now;
-        if (checkResult.error != null) {
+        // A check that never ran is a permission problem the banner above
+        // already explains; repeating it here would show the same warning twice.
+        if (checkResult.error != null && checkResult.ran) {
           _statusMessage = checkResult.error;
           _statusIsError = true;
         } else if (checkResult.sent.isNotEmpty) {

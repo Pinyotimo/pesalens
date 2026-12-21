@@ -19,6 +19,7 @@ abstract final class AppRoutes {
   static const String reports = '/reports';
   static const String settings = '/settings';
   static const String assets = '/assets';
+  static const String goals = '/goals';
   static const String aiInsights = '/ai';
 
   static const String search = '/search';

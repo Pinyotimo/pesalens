@@ -12,6 +12,7 @@ import '../transactions/tag_store.dart';
 import '../import/import_ui.dart';
 import '../reports/report_service.dart';
 import '../transactions/transaction_details_screen.dart';
+import '../recurring/recurring_detector.dart';
 import '../transactions/tx_tile.dart';
 
 class _HomeData {
@@ -23,8 +24,17 @@ class _HomeData {
   final bool hasAssets;
   final List<TxRow> recent;
   final Map<String, List<TagChip>> tagsByCode;
-  _HomeData(this.balance, this.balanceHistory, this.month, this.budgets,
-      this.netWorth, this.hasAssets, this.recent, this.tagsByCode);
+  final List<RecurringPayment> billsDue;
+  _HomeData(
+      this.balance,
+      this.balanceHistory,
+      this.month,
+      this.budgets,
+      this.netWorth,
+      this.hasAssets,
+      this.recent,
+      this.tagsByCode,
+      this.billsDue);
 }
 
 /// A deterministic, on-device summary of the current month. No network or LLM
@@ -166,8 +176,12 @@ class _HomeScreenState extends State<HomeScreen> {
         .toList()
         .reversed
         .toList();
+    final now = DateTime.now();
+    final history =
+        await db.between(now.subtract(const Duration(days: 400)), now);
+    final bills = billsDueSoon(detectRecurring(history, now: now), now);
     return _HomeData(bal, hist, summarize(month), await db.budgetMap(), net,
-        assets.isNotEmpty || bal != null, recent.take(5).toList(), tags);
+        assets.isNotEmpty || bal != null, recent.take(5).toList(), tags, bills);
   }
 
   Future<void> _import() async {
@@ -237,6 +251,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       stagger(_monthRow(context, d, wide)),
                       const SizedBox(height: 16),
                       stagger(_budgetCard(context, d)),
+                      if (d.billsDue.isNotEmpty)
+                        stagger(_billsCard(context, d)),
                       stagger(SoftCard(
                         onTap: () {
                           widget.onOpenReports?.call();
@@ -296,6 +312,65 @@ class _HomeScreenState extends State<HomeScreen> {
               });
             },
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _billsCard(BuildContext context, _HomeData d) {
+    final cs = Theme.of(context).colorScheme;
+    final s = AppStrings.of(context);
+    final now = DateTime.now();
+    String due(RecurringPayment p) {
+      final n = p.daysUntilDue(now);
+      if (n == 0) return s.t('home.billToday');
+      if (n == 1) return s.t('home.billTomorrow');
+      if (n > 1) return s.f('home.billInDays', {'n': '$n'});
+      return s.f('home.billOverdue', {'n': '${-n}'});
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 4),
+      child: SoftCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              IconBadge(
+                  icon: Icons.event_repeat_rounded,
+                  color: cs.primary,
+                  size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(s.t('home.billsTitle'),
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ]),
+            const SizedBox(height: 8),
+            for (final p in d.billsDue.take(3))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(p.payee,
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Text(due(p),
+                            style: TextStyle(
+                                color: p.daysUntilDue(now) < 0
+                                    ? cs.error
+                                    : cs.onSurfaceVariant,
+                                fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                  Text(ksh(p.amount),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                ]),
+              ),
+          ],
         ),
       ),
     );

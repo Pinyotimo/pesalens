@@ -81,6 +81,16 @@ class Budgets extends Table {
   Set<Column> get primaryKey => {category};
 }
 
+/// A savings target the user is working towards.
+class SavingsGoals extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().unique()();
+  RealColumn get targetAmount => real()();
+  RealColumn get savedAmount => real().withDefault(const Constant(0))();
+  DateTimeColumn get deadline => dateTime().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
 /// Things the user owns (or owes, when [isLiability] is true).
 class Assets extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -167,7 +177,8 @@ class TagItem {
   StockHoldings,
   DeletedTransactions,
   Tags,
-  TransactionTags
+  TransactionTags,
+  SavingsGoals
 ])
 class AppDb extends _$AppDb {
   AppDb({QueryExecutor? executor}) : super(executor ?? _open());
@@ -176,7 +187,7 @@ class AppDb extends _$AppDb {
   AppDb.forTesting(QueryExecutor executor) : this(executor: executor);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -212,8 +223,59 @@ class AppDb extends _$AppDb {
             await m.createTable(tags);
             await m.createTable(transactionTags);
           }
+          if (from < 7) {
+            await m.createTable(savingsGoals);
+          }
         },
       );
+
+  // --- Savings goals -------------------------------------------------------
+
+  Future<List<SavingsGoal>> goals() =>
+      (select(savingsGoals)..orderBy([(g) => OrderingTerm.asc(g.createdAt)]))
+          .get();
+
+  /// Returns false when a goal with this name already exists.
+  Future<bool> addGoal(String name, double target,
+      {double saved = 0, DateTime? deadline}) async {
+    final clean = name.trim();
+    final exists = await (select(savingsGoals)
+          ..where((g) => g.name.equals(clean)))
+        .getSingleOrNull();
+    if (exists != null) return false;
+    await into(savingsGoals).insert(
+      SavingsGoalsCompanion.insert(
+        name: clean,
+        targetAmount: target,
+        savedAmount: Value(saved),
+        deadline: Value(deadline),
+      ),
+    );
+    return true;
+  }
+
+  Future<void> updateGoal(int id,
+          {required String name, required double target, DateTime? deadline}) =>
+      (update(savingsGoals)..where((g) => g.id.equals(id))).write(
+        SavingsGoalsCompanion(
+          name: Value(name.trim()),
+          targetAmount: Value(target),
+          deadline: Value(deadline),
+        ),
+      );
+
+  /// Adds [delta] (negative to withdraw) to a goal, never going below zero.
+  Future<void> adjustGoalSaved(int id, double delta) async {
+    final g = await (select(savingsGoals)..where((x) => x.id.equals(id)))
+        .getSingleOrNull();
+    if (g == null) return;
+    final next = (g.savedAmount + delta) < 0 ? 0.0 : g.savedAmount + delta;
+    await (update(savingsGoals)..where((x) => x.id.equals(id)))
+        .write(SavingsGoalsCompanion(savedAmount: Value(next)));
+  }
+
+  Future<void> deleteGoal(int id) =>
+      (delete(savingsGoals)..where((g) => g.id.equals(id))).go();
 
   /// Returns false if the transaction code already exists (dedupe).
   Future<bool> addTransaction(

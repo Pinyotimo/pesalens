@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../core/bucket.dart';
 import '../../data/database.dart';
 import 'insight_models.dart';
+import '../../core/network_policy.dart';
 
 /// Thrown when the AI proxy cannot be reached or rejects the request.
 /// The UI shows a local, non-sending fallback instead of failing silently.
@@ -51,6 +52,8 @@ class InsightAiClient {
   }
 
   Future<InsightAiResponse> send(Map<String, dynamic> payload) async {
+    final problem = transportProblem(Uri.parse(endpoint));
+    if (problem != null) throw InsightAiException(problem);
     final headers = <String, String>{'Content-Type': 'application/json'};
     if (apiKey.isNotEmpty) headers['x-ai-key'] = apiKey;
     final http.Response res;

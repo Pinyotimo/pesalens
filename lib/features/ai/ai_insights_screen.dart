@@ -17,6 +17,7 @@ import 'insight_engine.dart';
 import 'insight_models.dart';
 import 'insight_prefs.dart';
 import 'insight_preview_dialog.dart';
+import '../../core/network_policy.dart';
 
 /// AI Insights: local insights first, optional AI wording.
 ///
@@ -350,6 +351,11 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
     if (parsed == null ||
         (parsed.scheme != 'http' && parsed.scheme != 'https')) {
       _snack(s.t('aiInsights.invalidUrl'));
+      return;
+    }
+    final problem = transportProblem(parsed);
+    if (problem != null) {
+      _snack(problem);
       return;
     }
     final prefs = await SharedPreferences.getInstance();

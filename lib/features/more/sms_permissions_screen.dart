@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/localization.dart';
+import '../../core/parser/message_redactor.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
 import '../import/import_ui.dart';
@@ -354,8 +356,21 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: SoftCard(
-                          child: Text(b,
-                              maxLines: 4, overflow: TextOverflow.ellipsis),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Text(b,
+                                    maxLines: 4,
+                                    overflow: TextOverflow.ellipsis),
+                              ),
+                              IconButton(
+                                tooltip: s.t('sms.reportTooltip'),
+                                icon: const Icon(Icons.flag_outlined),
+                                onPressed: () => _report(b),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                   ],
@@ -366,5 +381,42 @@ class _SmsPermissionsScreenState extends State<SmsPermissionsScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _report(String body) async {
+    final s = AppStrings.of(context);
+    final redacted = redactSms(body);
+    final share = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.t('sms.reportTitle')),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(s.t('sms.reportBody')),
+              const SizedBox(height: 12),
+              SelectableText(redacted),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(s.t('sms.reportCancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.t('sms.reportShare')),
+          ),
+        ],
+      ),
+    );
+    if (share != true) return;
+    await SharePlus.instance.share(ShareParams(
+      text: redacted,
+      subject: 'Pesa Planner: unrecognised message',
+    ));
   }
 }

@@ -191,9 +191,8 @@ class AlertLedger {
     String key,
     DateTime now,
   ) {
-    final last = ledger[key];
-    if (last == null) return true;
-    if (last.isAfter(now)) return false;
-    return true;
+    // The key already encodes the period (month, week or day), so any
+    // recorded entry means this alert was sent for that period.
+    return !ledger.containsKey(key);
   }
 }

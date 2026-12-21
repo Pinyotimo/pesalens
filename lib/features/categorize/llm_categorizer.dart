@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/database.dart';
+import '../../core/network_policy.dart';
 
 // Android emulator -> host machine. For a real phone use your PC's LAN IP
 // (e.g. http://192.168.1.10:3000) or a deployed URL.
@@ -39,6 +40,8 @@ class LlmCategorizer {
     } else {
       secret = await _storedSecret();
     }
+    final problem = transportProblem(Uri.parse(endpoint));
+    if (problem != null) throw StateError(problem);
     final headers = <String, String>{'Content-Type': 'application/json'};
     if (secret.isNotEmpty) headers['x-ai-key'] = secret;
 

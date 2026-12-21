@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../data/database.dart';
 import '../ai/ai_insights_screen.dart';
 import '../assets/assets_screen.dart';
+import '../goals/goals_screen.dart';
 import '../budget/budget_screen.dart';
 import '../home/home_screen.dart';
 import '../more/more_screen.dart';
@@ -144,6 +145,9 @@ class _AppShellState extends State<AppShell> {
         return true;
       case AppRoutes.assets:
         _pushPage(() => AssetsScreen(db: widget.db));
+        return true;
+      case AppRoutes.goals:
+        _pushPage(() => GoalsScreen(db: widget.db));
         return true;
       case AppRoutes.aiInsights:
         _pushPage(() => AiInsightsScreen(db: widget.db));

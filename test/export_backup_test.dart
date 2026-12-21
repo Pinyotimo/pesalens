@@ -146,9 +146,9 @@ void main() {
       fail('expected an incompatible-version error');
     } on IncompatibleBackupException catch (e) {
       expect(e.backupVersion, 5);
-      expect(e.appVersion, 6);
+      expect(e.appVersion, appDb.schemaVersion);
       expect(e.message, contains('schema version 5'));
-      expect(e.message, contains('version 6'));
+      expect(e.message, contains('version ${appDb.schemaVersion}'));
     }
   });
 
@@ -186,7 +186,7 @@ void main() {
     expect(await bundle.databaseFile.length(), greaterThan(0));
 
     final inspected = await service.inspectBackup(bundle.databaseFile.path);
-    expect(inspected.version, 6);
+    expect(inspected.version, source.schemaVersion);
     expect(inspected.transactionCount, 2);
 
     final targetPath = p.join(directory.path, 'restored.db');

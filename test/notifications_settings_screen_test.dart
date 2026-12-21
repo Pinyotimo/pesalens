@@ -71,6 +71,10 @@ Future<NotificationsTestHarness> pumpScreen(
 
   final fakeGateway = gateway ?? FakeNotificationGateway();
   final fakeSink = sink ?? FakeBackupSink(clock: () => _now);
+  // The screen is long; a tall surface keeps every switch hit-testable.
+  tester.view.physicalSize = const Size(800, 3000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
       home: NotificationsSettingsScreen(
@@ -275,7 +279,7 @@ void main() {
       prefs: <String, Object>{
         'notification_alert_ledger': '{}',
         'backup_auto_enabled': true,
-        'backup_retention_count': 2,
+        'backup_retention_count': 3, // the supported minimum
         'backup_last_run_at':
             _now.subtract(const Duration(hours: 1)).toUtc().toIso8601String(),
       },
@@ -302,7 +306,7 @@ void main() {
       prefs: <String, Object>{
         'notification_alert_ledger': '{}',
         'backup_auto_enabled': true,
-        'backup_retention_count': 2,
+        'backup_retention_count': 3, // the supported minimum
         'backup_last_run_at':
             _now.subtract(const Duration(hours: 1)).toUtc().toIso8601String(),
       },
@@ -312,14 +316,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(sink.writes, 1);
-    expect(sink.items, hasLength(2));
+    expect(sink.items, hasLength(3));
     expect(
-      sink.items.every((b) => !b.createdAt.isBefore(DateTime(2026, 12, 4))),
+      sink.items.every((b) => !b.createdAt.isBefore(DateTime(2026, 12, 3))),
       isTrue,
-      reason: 'only the two newest backups should remain',
+      reason: 'only the three newest backups should remain',
     );
     expect(
-      find.textContaining('Backup saved with 7 transactions; 2 kept.'),
+      find.textContaining('Backup saved with 7 transactions; 3 kept.'),
       findsOneWidget,
     );
   });

@@ -74,9 +74,9 @@ void main() {
       'hero shows balance, spend vs budget, top category and a local insight',
       (tester) async {
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final t1 = today.add(const Duration(hours: 1));
-    final t2 = today.add(const Duration(hours: 2));
+    // Relative to now (not midnight) so the order holds at any time of day.
+    final t1 = now.subtract(const Duration(minutes: 30));
+    final t2 = now.subtract(const Duration(minutes: 20));
     final t3 = now.subtract(const Duration(minutes: 5));
 
     await _tx(db, 'C1', TxType.sent, 1200,
@@ -114,8 +114,7 @@ void main() {
   testWidgets('hero reports an over-budget month from the local insight',
       (tester) async {
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final t1 = today.add(const Duration(hours: 1));
+    final t1 = now.subtract(const Duration(minutes: 30));
 
     await _tx(db, 'C1', TxType.sent, 1200,
         at: t1,
@@ -134,10 +133,9 @@ void main() {
   testWidgets('hero falls back gracefully with income but no spending',
       (tester) async {
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
 
     await _tx(db, 'I1', TxType.received, 500,
-        at: today.add(const Duration(hours: 1)),
+        at: now.subtract(const Duration(minutes: 30)),
         counterparty: 'SALOM',
         category: 'Income',
         balance: 500);

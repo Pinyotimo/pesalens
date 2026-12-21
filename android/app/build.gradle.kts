@@ -7,7 +7,8 @@ plugins {
 }
 
 // android/key.properties is git-ignored; key.properties.example is the committed template.
-// When it is absent, release builds fall back to the debug key so local builds still work.
+// When it is absent, release builds are refused (see the guard below) unless
+// you pass -PallowDebugSigning=true for a local, never-published build.
 val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
@@ -25,8 +26,11 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.mpesa_planner"
+        // Play Store rejects the reserved "com.example" prefix. This is the
+        // published identity, so change it BEFORE the first release only:
+        // a different ID installs as a separate app with its own data.
+        // The source `namespace` above is independent and stays unchanged.
+        applicationId = "com.pesaplanner.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -61,15 +65,28 @@ android {
 
     buildTypes {
         release {
-            // Sign with the release keystore when key.properties exists. Without
-            // it, fall back to debug for local convenience only; do not publish
-            // a debug-signed build.
+            // Release keystore when key.properties exists. The debug fallback is
+            // only reachable with -PallowDebugSigning=true; never publish that.
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
             }
         }
+    }
+}
+
+// Refuse to produce a debug-signed release artifact by accident.
+gradle.taskGraph.whenReady {
+    val buildingRelease = allTasks.any {
+        it.name.matches(Regex("(assemble|bundle|package)(.*)Release"))
+    }
+    val allowDebug = project.hasProperty("allowDebugSigning")
+    if (buildingRelease && !keystorePropertiesFile.exists() && !allowDebug) {
+        throw GradleException(
+            "Release build requires android/key.properties (see key.properties.example). " +
+                "For a local-only build, add -PallowDebugSigning=true."
+        )
     }
 }
 

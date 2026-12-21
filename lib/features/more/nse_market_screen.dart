@@ -12,6 +12,7 @@ import '../../core/models/nse_quote.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
+import '../../core/network_policy.dart';
 
 /// SharedPreferences key holding the JSON feed URL.
 const kNseFeedUrlKey = 'nse_feed_url';
@@ -39,6 +40,8 @@ typedef NseQuoteFetcher = Future<String> Function(Uri uri, String apiKey);
 
 /// Default implementation: GET the feed, optionally with the stored proxy key.
 Future<String> httpNseQuoteFetcher(Uri uri, String apiKey) async {
+  final problem = transportProblem(uri);
+  if (problem != null) throw StateError(problem);
   final response = await http.get(
     uri,
     headers: {
@@ -331,6 +334,11 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
         (uri.scheme != 'http' && uri.scheme != 'https')) {
       final s0 = AppStrings.of(context);
       setState(() => _urlError = s0.t('nse.invalidUrl'));
+      return;
+    }
+    final problem = transportProblem(uri);
+    if (problem != null) {
+      setState(() => _urlError = problem);
       return;
     }
     _url = uri.toString();
@@ -820,11 +828,19 @@ class _QuoteRow extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Text(
-                            priceText,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
+                          // At large text sizes the price must shrink rather
+                          // than push the row past the card edge.
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                priceText,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                ),
+                              ),
                             ),
                           ),
                         ],

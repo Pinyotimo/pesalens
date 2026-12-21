@@ -75,7 +75,7 @@ Future<void> _pump(
   required DateTime clock,
   Brightness brightness = Brightness.light,
   double scale = 1.0,
-  Size size = const Size(430, 932),
+  Size size = const Size(430, 2400),
   NseQuoteFetcher? fetcher,
 }) async {
   tester.view.physicalSize = size;
@@ -182,7 +182,10 @@ void main() {
         updatedAt: _open.subtract(const Duration(minutes: 30)),
       );
 
-      await _pump(tester, db: db, clock: _open, body: body);
+      // The fetcher reads `body` on every call, so reassigning it below changes
+      // what Retry receives.
+      await _pump(tester,
+          db: db, clock: _open, fetcher: (uri, apiKey) async => body);
 
       expect(find.text('STALE'), findsOneWidget);
       expect(find.text('Safaricom'), findsWidgets);
@@ -254,8 +257,9 @@ void main() {
       expect(find.text('No cached quotes'), findsOneWidget);
       expect(find.text('Check feed settings'), findsWidgets);
 
+      // The empty state and the settings card can both offer this action.
       await tester
-          .tap(find.widgetWithText(FilledButton, 'Check feed settings'));
+          .tap(find.widgetWithText(FilledButton, 'Check feed settings').first);
       await tester.pumpAndSettle();
 
       final urlField = tester.widget<TextField>(find.byType(TextField).first);
@@ -312,7 +316,7 @@ void main() {
         db: db,
         clock: _open,
         scale: 2.0,
-        size: const Size(320, 568),
+        size: const Size(320, 6000),
         body: _feed(source: 'live', updatedAt: _open),
       );
 
@@ -334,7 +338,7 @@ void main() {
         clock: _open,
         brightness: Brightness.dark,
         scale: 2.0,
-        size: const Size(320, 568),
+        size: const Size(320, 6000),
         body: _feed(
           source: 'live',
           updatedAt: _open.subtract(const Duration(minutes: 30)),

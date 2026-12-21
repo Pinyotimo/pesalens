@@ -54,11 +54,16 @@ void main() {
       final now = DateTime(2026, 1, 1).add(Duration(days: day));
       final result = await service.runIfDue(now: now, force: true);
       expect(result.status, BackupRunStatus.success, reason: result.error);
-      expect(result.retained, 2);
-      expect(result.deleted, day >= 2 ? day - 1 : 0);
+      // Backups on disk after this run: one more each day, capped at the
+      // retention of 2; from day 2 on, exactly one old pair is pruned per run.
+      expect(result.retained, day + 1 < 2 ? day + 1 : 2);
+      expect(result.deleted, day >= 2 ? 1 : 0);
     }
 
-    final files = (await auto.list().toList()).whereType<File>().toList();
+    final files = (await auto.list().toList())
+        .whereType<File>()
+        .where((f) => p.basename(f.path).startsWith('mpesa_'))
+        .toList();
     expect(files, hasLength(4), reason: 'two complete pairs');
     expect(await manualFile.exists(), isTrue);
     expect(await File(p.join(auto.path, 'manual_export.db')).exists(), isTrue);

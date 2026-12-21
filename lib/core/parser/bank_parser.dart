@@ -3,7 +3,7 @@ import '../models/mpesa_transaction.dart';
 /// Parses SMS from the major Kenyan banks.
 ///
 /// Sender ids are matched loosely because carriers append prefixes, and the
-/// bodies are parsed with a small set of shapes that the four lenders share:
+/// bodies are parsed with a small set of shapes that the lenders share:
 /// an amount, a debit/credit word, an optional dd/mm/yyyy timestamp and an
 /// optional reference used as the dedupe key.
 class BankParser {
@@ -58,6 +58,16 @@ class BankParser {
     if (a.contains('KCB')) return 'kcb';
     if (a.contains('COOPBANK')) return 'coop';
     if (a.contains('NCBA')) return 'ncba';
+    if (a.contains('STANBIC')) return 'stanbic';
+    if (a.contains('ABSA')) return 'absa';
+    if (a.contains('FAMILYBANK')) return 'family';
+    if (a.contains('STANCHART') || a.contains('STANDARDCHARTERED')) {
+      return 'stanchart';
+    }
+    // Short ids are matched exactly: "DTB" or "IM" inside another word is
+    // far more likely to be something else.
+    if (a == 'DTB' || a == 'DTBBANK' || a == 'DTBKENYA') return 'dtb';
+    if (a == 'IM' || a == 'IMBANK') return 'imbank';
     return null;
   }
 
