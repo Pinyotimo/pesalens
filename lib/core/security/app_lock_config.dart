@@ -1,10 +1,18 @@
 import 'pin_hasher.dart';
 
 class AppLockDefaults {
-  static const int pinIterations = 1200;
+  static const int pinIterations = 60000;
   static const Duration defaultLockDelay = Duration(seconds: 30);
   static const int maxPinFailures = 5;
   static const Duration lockoutDuration = Duration(seconds: 30);
+  static const Duration maxLockout = Duration(minutes: 15);
+
+  /// 30s, 1m, 2m, 4m ... capped; each further round of failures doubles it.
+  static Duration lockoutFor(int strikes) {
+    final secs = lockoutDuration.inSeconds * (1 << strikes.clamp(0, 10));
+    final d = Duration(seconds: secs);
+    return d > maxLockout ? maxLockout : d;
+  }
 }
 
 class AppLockConfig {
@@ -74,8 +82,9 @@ class AppLockConfig {
       enabled: json['enabled'] == true,
       pinSalt: json['pinSalt'] as String? ?? '',
       pinHash: json['pinHash'] as String? ?? '',
-      pinIterations:
-          json['pinIterations'] is int ? json['pinIterations'] as int : AppLockDefaults.pinIterations,
+      pinIterations: json['pinIterations'] is int
+          ? json['pinIterations'] as int
+          : AppLockDefaults.pinIterations,
       biometricsEnabled: json['biometricsEnabled'] == true,
       lockDelay: delayMs is int && delayMs >= 0
           ? Duration(milliseconds: delayMs)

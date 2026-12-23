@@ -6,6 +6,7 @@ import 'core/security/app_lock_controller.dart';
 import 'core/security/app_lock_screen.dart';
 import 'core/theme.dart';
 import 'data/database.dart';
+import 'features/import/sms_auto_sync.dart';
 import 'features/shell/app_shell.dart';
 import 'features/welcome/welcome_screen.dart';
 
@@ -73,7 +74,10 @@ class MpesaPlannerApp extends StatelessWidget {
                 themeMode: themeController.mode,
                 navigatorKey: navigatorKey,
                 builder: (context, navigator) {
-                  final child = navigator ?? const SizedBox.shrink();
+                  final child = SmsAutoSync(
+                      db: db,
+                      enabled: profile.onboarded,
+                      child: navigator ?? const SizedBox.shrink());
                   return appLockController == null
                       ? child
                       : AppLockGate(

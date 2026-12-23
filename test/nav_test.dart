@@ -285,9 +285,10 @@ void main() {
   testWidgets('Home keeps its Reports entry point', (tester) async {
     await _pump(tester, db);
 
-    await tester.tap(
-      find.text('Reports: daily to annual, top payees and fees'),
-    );
+    final reports = find.text('Reports: daily to annual, top payees and fees');
+    await tester.scrollUntilVisible(reports, 300,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(reports);
     await tester.pumpAndSettle();
     expect(find.byType(ReportsScreen), findsWidgets);
   });

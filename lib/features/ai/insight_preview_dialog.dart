@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../core/format.dart';
+import '../../core/localization.dart';
 import '../../core/styling.dart';
 
 /// Shows the exact request that would go to the AI proxy, including the full
@@ -23,6 +24,7 @@ class InsightPreviewDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final s = AppStrings.of(context);
     final totals = (payload['totals'] as Map?) ?? const {};
     final count = totals['transactions'] ?? 0;
     final income = totals['income'];
@@ -31,10 +33,10 @@ class InsightPreviewDialog extends StatelessWidget {
 
     return AlertDialog(
       insetPadding: const EdgeInsets.all(20),
-      title: const _DialogHeader(
+      title: _DialogHeader(
         icon: Icons.visibility_outlined,
-        title: 'What is sent to AI',
-        subtitle: 'Review the exact request before anything leaves this device',
+        title: s.t('aiInsights.preview.title'),
+        subtitle: s.t('aiInsights.preview.subtitle'),
       ),
       content: SingleChildScrollView(
         child: Column(
@@ -42,53 +44,55 @@ class InsightPreviewDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'This is the exact JSON body sent when you ask for AI wording. '
-              'Nothing is sent until you tap Send to AI.',
+              s.t('aiInsights.preview.intro'),
               style:
                   Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.4),
             ),
             const SizedBox(height: 14),
             _SectionHeader(
-              'Sent with this request',
+              s.t('aiInsights.sentTitle'),
               Icons.arrow_forward_rounded,
             ),
             _Bullet(
-              'Current month totals: income, spending, fees and the number of '
-              'transactions.',
+              s.t('aiInsights.preview.sent1'),
               positive: true,
             ),
             _Bullet(
-              'Each transaction in the month: date, type, amount, fee, payee, '
-              'category and bucket.',
+              s.t('aiInsights.preview.sent2'),
               positive: true,
             ),
             const SizedBox(height: 14),
             _SectionHeader(
-              'Never sent',
+              s.t('aiInsights.neverTitle'),
               Icons.block_outlined,
               color: cs.onSurfaceVariant,
             ),
             _Bullet(
-              'Transaction codes, balances, raw SMS text and your notes.',
+              s.t('aiInsights.preview.never1'),
               positive: false,
             ),
             _Bullet(
-              'Any month other than the current one.',
+              s.t('aiInsights.preview.never2'),
               positive: false,
             ),
             const SizedBox(height: 14),
-            _MetaRow(label: 'Endpoint', value: endpoint),
             _MetaRow(
-                label: 'Month',
+                label: s.t('aiInsights.preview.endpoint'), value: endpoint),
+            _MetaRow(
+                label: s.t('aiInsights.preview.month'),
                 value: '${payload['month'] ?? '-'} (en-KE, KES)'),
-            _MetaRow(label: 'Transactions', value: '$count'),
             _MetaRow(
-              label: 'Totals',
-              value: 'Income ${_amount(income)} · spent '
-                  '${_amount(expenses)} · fees ${_amount(fees)}',
+                label: s.t('aiInsights.preview.transactions'), value: '$count'),
+            _MetaRow(
+              label: s.t('aiInsights.preview.totals'),
+              value: s.f('aiInsights.preview.totalsValue', {
+                'income': _amount(income),
+                'spent': _amount(expenses),
+                'fees': _amount(fees),
+              }),
             ),
             const SizedBox(height: 14),
-            _SectionHeader('Request body', Icons.code_rounded),
+            _SectionHeader(s.t('aiInsights.preview.body'), Icons.code_rounded),
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 260),
               child: SingleChildScrollView(
@@ -104,7 +108,6 @@ class InsightPreviewDialog extends StatelessWidget {
                     const JsonEncoder.withIndent('  ').convert(payload),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           fontFamily: 'monospace',
-                          fontSize: 11,
                           height: 1.3,
                         ),
                   ),
@@ -113,18 +116,14 @@ class InsightPreviewDialog extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              'The x-ai-key header is sent with the secret saved on this device; '
-              'its value is not shown here. No transaction codes, balances, raw '
-              'SMS text or user notes are included.',
+              s.t('aiInsights.preview.header'),
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: cs.onSurfaceVariant,
                     height: 1.35,
                   ),
             ),
             const SizedBox(height: 12),
-            const _AdviceNote(
-              'AI-generated wording is not financial advice.',
-            ),
+            _AdviceNote(s.t('aiInsights.preview.advice')),
           ],
         ),
       ),
@@ -132,12 +131,14 @@ class InsightPreviewDialog extends StatelessWidget {
         TextButton(
           style: AppTouch.button,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(s.t('aiInsights.cancel')),
         ),
         FilledButton(
           style: AppTouch.button,
           onPressed: onSend,
-          child: Text(onSend == null ? 'Done' : 'Send to AI'),
+          child: Text(onSend == null
+              ? s.t('aiInsights.preview.done')
+              : s.t('aiInsights.preview.send')),
         ),
       ],
     );
@@ -323,7 +324,6 @@ class _AdviceNote extends StatelessWidget {
               message,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: cs.onSurface,
-                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                     height: 1.35,
                   ),

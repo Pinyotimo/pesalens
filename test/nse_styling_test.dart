@@ -123,7 +123,7 @@ void main() {
       expect(find.text('Safaricom'), findsWidgets);
       expect(find.textContaining('KSh 100.50'), findsWidgets);
       // The move is text, not colour alone: signed value plus percentage.
-      expect(find.textContaining('+1.50 (1.52%)'), findsOneWidget);
+      expect(find.textContaining('+1.50 (+1.52%)'), findsOneWidget);
       expect(find.textContaining('-1.25 (-1.30%)'), findsOneWidget);
       expect(find.byIcon(Icons.arrow_upward_rounded), findsWidgets);
       expect(find.byIcon(Icons.arrow_downward_rounded), findsWidgets);
@@ -150,7 +150,7 @@ void main() {
       );
 
       expect(find.textContaining('KSh 100.50'), findsWidgets);
-      expect(find.textContaining('+1.50 (1.52%)'), findsOneWidget);
+      expect(find.textContaining('+1.50 (+1.52%)'), findsOneWidget);
       expect(find.text('Delayed, informational'), findsOneWidget);
       expect(find.text('OPEN'), findsOneWidget);
       expect(find.text('LIVE'), findsOneWidget);

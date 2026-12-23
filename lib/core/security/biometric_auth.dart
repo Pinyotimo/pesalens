@@ -11,8 +11,10 @@ class LocalAuthBiometric implements BiometricAuth {
   @override
   Future<bool> get available async {
     try {
-      final auth = LocalAuthentication();
-      return await auth.canCheckBiometrics || await auth.isDeviceSupported();
+      // The prompt is biometric-only (PIN is our own fallback), so the device
+      // must actually have an enrolled fingerprint/face, not just a screen lock.
+      final enrolled = await LocalAuthentication().getAvailableBiometrics();
+      return enrolled.isNotEmpty;
     } catch (_) {
       return false;
     }

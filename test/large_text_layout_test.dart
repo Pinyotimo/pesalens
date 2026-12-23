@@ -74,6 +74,7 @@ void main() {
   testWidgets(
       'Home and shell survive 1.5x/2x text at small, normal and tablet sizes',
       (tester) async {
+    SharedPreferences.setMockInitialValues({});
     await seed();
     final theme = ThemeController();
     final profile = ProfileController();
@@ -153,6 +154,7 @@ void main() {
 
   testWidgets('Home and shell survive 1.5/2x in dark at small and tablet',
       (tester) async {
+    SharedPreferences.setMockInitialValues({});
     await seed();
     final theme = ThemeController();
     final profile = ProfileController();

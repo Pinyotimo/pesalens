@@ -35,10 +35,23 @@ class SmsImporter {
     return a.contains('MPESA') || _codeStart.hasMatch(body);
   }
 
+  /// Silent import for app start/resume: never prompts. Returns null when
+  /// SMS permission has not been granted (or on any read failure).
+  Future<ImportResult?> importIfPermitted() async {
+    try {
+      if (!await Permission.sms.isGranted) return null;
+      return await importAll(prompt: false);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Reads the entire inbox, so every historical M-Pesa message is imported.
   Future<ImportResult> importAll(
-      {void Function(int done, int total)? onProgress}) async {
-    final status = await Permission.sms.request();
+      {void Function(int done, int total)? onProgress,
+      bool prompt = true}) async {
+    final status =
+        prompt ? await Permission.sms.request() : await Permission.sms.status;
     if (!status.isGranted) {
       throw StateError(status.isPermanentlyDenied
           ? 'SMS permission is blocked. Enable it in Settings > Apps > Pesa Planner > Permissions.'

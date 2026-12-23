@@ -21,6 +21,8 @@ abstract final class AppRoutes {
   static const String assets = '/assets';
   static const String goals = '/goals';
   static const String aiInsights = '/ai';
+  static const String analysis = '/analysis';
+  static const String help = '/help';
 
   static const String search = '/search';
   static const String quickAdd = '/quick-add';

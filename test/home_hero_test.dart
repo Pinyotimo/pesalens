@@ -1,6 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mpesa_planner/core/format.dart';
 import 'package:mpesa_planner/core/models/mpesa_transaction.dart';
 import 'package:mpesa_planner/core/profile.dart';
@@ -65,6 +66,7 @@ void main() {
   late ProfileController profile;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     db = AppDb.forTesting(NativeDatabase.memory());
     profile = ProfileController();
   });

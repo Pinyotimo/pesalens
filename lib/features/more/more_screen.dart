@@ -7,7 +7,11 @@ import '../../core/widgets.dart';
 import '../../core/theme.dart';
 import '../../data/database.dart';
 import '../assets/assets_screen.dart';
+import '../charts/analysis_screen.dart';
 import '../goals/goals_screen.dart';
+import '../help/help_screen.dart';
+import '../shell/guidance.dart';
+import '../../core/security/app_lock_controller.dart';
 import '../ai/ai_insights_screen.dart';
 import '../categories/category_ui.dart';
 import '../more/about_screen.dart';
@@ -24,17 +28,27 @@ class MoreScreen extends StatelessWidget {
   final AppDb db;
   final ThemeController themeController;
   final ProfileController profile;
+  final AppLockController? appLockController;
 
   const MoreScreen({
     super.key,
     required this.db,
     required this.themeController,
     required this.profile,
+    this.appLockController,
   });
 
-  void _open(BuildContext context, Widget screen) => Navigator.push(
+  void _open(BuildContext context, Widget screen) =>
+      Navigator.push(context, appRoute((_) => screen));
+
+  void _openSettings(BuildContext context) => _open(
         context,
-        MaterialPageRoute(builder: (_) => screen),
+        SettingsScreen(
+          db: db,
+          controller: themeController,
+          profile: profile,
+          appLockController: appLockController,
+        ),
       );
 
   Future<void> _share(BuildContext context) {
@@ -59,14 +73,7 @@ class MoreScreen extends StatelessWidget {
             FadeSlideIn(
               index: 0,
               child: SoftCard(
-                onTap: () => _open(
-                  context,
-                  SettingsScreen(
-                    db: db,
-                    controller: themeController,
-                    profile: profile,
-                  ),
-                ),
+                onTap: () => _openSettings(context),
                 child: Row(children: [
                   CircleAvatar(
                     backgroundColor: cs.primary.withValues(alpha: 0.15),
@@ -100,7 +107,8 @@ class MoreScreen extends StatelessWidget {
             const SizedBox(height: 16),
             ..._group(
               context,
-              s.t('more.groupMoney'),
+              s.t('more.sec.money'),
+              s.t('more.sec.moneyDesc'),
               [
                 _tile(
                   context,
@@ -116,12 +124,34 @@ class MoreScreen extends StatelessWidget {
                   subtitle: s.t('more.goalsSubtitle'),
                   onTap: () => _open(context, GoalsScreen(db: db)),
                 ),
+                _tile(
+                  context,
+                  icon: Icons.sell_rounded,
+                  title: s.t('more.categoriesTitle'),
+                  subtitle: s.t('more.categoriesSubtitle'),
+                  onTap: () => _open(context, CategoriesScreen(db: db)),
+                ),
+                _tile(
+                  context,
+                  icon: Icons.label_rounded,
+                  title: s.t('more.tagsTitle'),
+                  subtitle: s.t('more.tagsSubtitle'),
+                  onTap: () => _open(context, TagsScreen(db: db)),
+                ),
               ],
             ),
             ..._group(
               context,
-              s.t('more.groupAnalytics'),
+              s.t('more.sec.insights'),
+              s.t('more.sec.insightsDesc'),
               [
+                _tile(
+                  context,
+                  icon: Icons.donut_large_rounded,
+                  title: s.t('analysis.title'),
+                  subtitle: s.t('more.analysisSubtitle'),
+                  onTap: () => _open(context, AnalysisScreen(db: db)),
+                ),
                 _tile(
                   context,
                   icon: Icons.insights_rounded,
@@ -147,27 +177,8 @@ class MoreScreen extends StatelessWidget {
             ),
             ..._group(
               context,
-              s.t('more.groupOrganization'),
-              [
-                _tile(
-                  context,
-                  icon: Icons.sell_rounded,
-                  title: s.t('more.categoriesTitle'),
-                  subtitle: s.t('more.categoriesSubtitle'),
-                  onTap: () => _open(context, CategoriesScreen(db: db)),
-                ),
-                _tile(
-                  context,
-                  icon: Icons.label_rounded,
-                  title: s.t('more.tagsTitle'),
-                  subtitle: s.t('more.tagsSubtitle'),
-                  onTap: () => _open(context, TagsScreen(db: db)),
-                ),
-              ],
-            ),
-            ..._group(
-              context,
-              s.t('more.groupPermissions'),
+              s.t('more.sec.data'),
+              s.t('more.sec.dataDesc'),
               [
                 _tile(
                   context,
@@ -178,12 +189,26 @@ class MoreScreen extends StatelessWidget {
                 ),
                 _tile(
                   context,
+                  icon: Icons.backup_outlined,
+                  title: s.t('more.backupTitle'),
+                  subtitle: s.t('more.backupSubtitle'),
+                  onTap: () => _openSettings(context),
+                ),
+                _tile(
+                  context,
                   icon: Icons.notifications_active_outlined,
                   title: s.t('more.notificationsTitle'),
                   subtitle: s.t('more.notificationsSubtitle'),
                   onTap: () =>
                       _open(context, NotificationsSettingsScreen(db: db)),
                 ),
+              ],
+            ),
+            ..._group(
+              context,
+              s.t('more.sec.privacy'),
+              s.t('more.sec.privacyDesc'),
+              [
                 _tile(
                   context,
                   icon: Icons.privacy_tip_outlined,
@@ -193,24 +218,25 @@ class MoreScreen extends StatelessWidget {
                 ),
                 _tile(
                   context,
-                  icon: Icons.person_outline_rounded,
-                  title: s.t('more.profileTitle'),
-                  subtitle: s.t('more.profileSubtitle2'),
-                  onTap: () => _open(
-                    context,
-                    SettingsScreen(
-                      db: db,
-                      controller: themeController,
-                      profile: profile,
-                    ),
-                  ),
+                  icon: Icons.lock_outline_rounded,
+                  title: s.t('more.lockTitle'),
+                  subtitle: s.t('more.lockSubtitle'),
+                  onTap: () => _openSettings(context),
                 ),
               ],
             ),
             ..._group(
               context,
-              s.t('more.groupCommunity'),
+              s.t('more.sec.help'),
+              s.t('more.sec.helpDesc'),
               [
+                _tile(
+                  context,
+                  icon: Icons.help_outline_rounded,
+                  title: s.t('more.helpTitle'),
+                  subtitle: s.t('more.helpSubtitle'),
+                  onTap: () => _open(context, HelpScreen(db: db)),
+                ),
                 _tile(
                   context,
                   icon: Icons.info_outline_rounded,
@@ -240,13 +266,31 @@ class MoreScreen extends StatelessWidget {
     );
   }
 
-  List<Widget> _group(BuildContext context, String title, List<Widget> tiles) =>
-      [
-        SectionHeader(title),
-        const SizedBox(height: 8),
-        ...tiles,
-        const SizedBox(height: 14),
-      ];
+  List<Widget> _group(
+    BuildContext context,
+    String title,
+    String description,
+    List<Widget> tiles,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    return [
+      Semantics(
+        header: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 16, 4, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              Text(description,
+                  style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+            ],
+          ),
+        ),
+      ),
+      for (final tile in tiles) ...[tile, const SizedBox(height: 8)],
+    ];
+  }
 
   Widget _tile(
     BuildContext context, {

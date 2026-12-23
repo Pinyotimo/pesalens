@@ -9,6 +9,7 @@ import 'package:mpesa_planner/features/budget/budget_screen.dart';
 import 'package:mpesa_planner/features/home/home_screen.dart';
 import 'package:mpesa_planner/features/reports/report_service.dart';
 import 'package:mpesa_planner/features/transactions/transaction_details_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mpesa_planner/features/transactions/transactions_screen.dart';
 
 MpesaTransaction mk(
@@ -61,6 +62,7 @@ Future<void> disposeApp(WidgetTester tester, AppDb db) async {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   group('opening the details screen', () {
     Future<AppDb> seeded() async {
       final db = await newDb();

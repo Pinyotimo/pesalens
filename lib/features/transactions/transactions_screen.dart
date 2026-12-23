@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../shell/guidance.dart';
 import '../../core/localization.dart';
 import 'package:intl/intl.dart';
 import '../../core/categories.dart';
@@ -410,8 +411,16 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     ? _emptyState(view)
                     : ListView.builder(
                         padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-                        itemCount: items.length,
-                        itemBuilder: (_, i) {
+                        itemCount: items.length + (_selecting ? 0 : 1),
+                        itemBuilder: (_, idx) {
+                          // The tip scrolls with the list so it can never push
+                          // the list off small screens at large text sizes.
+                          if (!_selecting && idx == 0) {
+                            return const ContextTip(
+                                id: 'transactions_select',
+                                messageKey: 'tip.transactions');
+                          }
+                          final i = _selecting ? idx : idx - 1;
                           final it = items[i];
                           if (it is String) {
                             return Padding(

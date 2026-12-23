@@ -56,6 +56,10 @@ void main() {
   });
 
   testWidgets('Home follows the language switch', (tester) async {
+    // Tall so the lazily built Home list includes the recent-activity header.
+    tester.view.physicalSize = const Size(600, 3200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({'app_language': 'sw'});
     final db = AppDb.forTesting(NativeDatabase.memory());
     addTearDown(db.close);

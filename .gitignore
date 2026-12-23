@@ -65,3 +65,4 @@ statements/
 *.code-workspace
 
 proxy/nse-cache.json
+.PVS-Studio/

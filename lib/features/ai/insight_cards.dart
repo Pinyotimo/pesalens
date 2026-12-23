@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/format.dart';
+import '../../core/localization.dart';
 import '../../core/styling.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -36,154 +37,153 @@ class InsightCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+    final s = AppStrings.of(context);
     final tone = _toneColor(context, insight.tone);
     final ai = insight.aiGenerated;
-    return SoftCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return Semantics(
+        container: true,
+        label: '${_severityLabel(insight, s)}. ${insight.title}',
+        child: SoftCard(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              IconBadge(
-                icon: _iconFor(insight.kind),
-                color: tone,
-                size: 42,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  IconBadge(
+                    icon: _iconFor(insight.kind),
+                    color: tone,
+                    size: 42,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            insight.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: text.titleSmall?.copyWith(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              height: 1.25,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                insight.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.titleSmall?.copyWith(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.25,
+                                ),
+                              ),
                             ),
-                          ),
+                            if (ai) ...[
+                              const SizedBox(width: 8),
+                              const _AiPill(),
+                            ],
+                          ],
                         ),
-                        if (ai) ...[
-                          const SizedBox(width: 8),
-                          const _AiPill(),
-                        ],
+                        const SizedBox(height: 5),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _SeverityChip(
+                              label: _severityLabel(insight, s),
+                              icon: _severityIcon(insight.tone),
+                              color: tone,
+                            ),
+                            Text(
+                              ai
+                                  ? s.t('aiInsights.card.aiWording')
+                                  : s.t('aiInsights.card.local'),
+                              style: text.labelSmall?.copyWith(
+                                color: ai ? cs.primary : cs.onSurfaceVariant,
+                                fontWeight: ai ? FontWeight.w600 : null,
+                              ),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 5),
-                    Row(
-                      children: [
-                        _SeverityChip(
-                          label: _severityLabel(insight),
-                          icon: _severityIcon(insight.tone),
-                          color: tone,
-                        ),
-                        if (ai) ...[
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              'AI-generated wording',
-                              style: text.labelSmall?.copyWith(
-                                color: cs.primary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ] else ...[
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              'Local insight · on device',
-                              style: text.labelSmall?.copyWith(
-                                color: cs.onSurfaceVariant,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ],
+                  ),
+                  if (onDismiss != null)
+                    _IconAction(
+                      tooltip: s.t('aiInsights.card.dismiss'),
+                      icon: Icons.close_rounded,
+                      onPressed: busy ? null : onDismiss,
+                      selected: false,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                insight.body,
+                style: text.bodyMedium?.copyWith(height: 1.4),
+              ),
+              if (insight.detail != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  insight.detail!,
+                  style: text.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              ],
+              if (insight.amount != null || insight.date != null) ...[
+                const SizedBox(height: 10),
+                _InsightMeta(
+                  amount: insight.amount,
+                  date: insight.date,
+                  tone: tone,
+                ),
+              ],
+              if (ai) ...[
+                const SizedBox(height: 10),
+                const _AdviceNote(),
+              ],
+              if (onHelpful != null || onNotHelpful != null) ...[
+                const SizedBox(height: 12),
+                const Divider(height: 1),
+                const SizedBox(height: 4),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  runSpacing: 0,
+                  children: [
+                    Text(
+                      s.t('aiInsights.card.rate'),
+                      style: text.labelMedium
+                          ?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                    if (onHelpful != null)
+                      _IconAction(
+                        tooltip: s.t('aiInsights.card.helpful'),
+                        icon: reaction == 'up'
+                            ? Icons.thumb_up_alt_rounded
+                            : Icons.thumb_up_alt_outlined,
+                        onPressed: busy ? null : onHelpful,
+                        selected: reaction == 'up',
+                      ),
+                    if (onNotHelpful != null)
+                      _IconAction(
+                        tooltip: s.t('aiInsights.card.notHelpful'),
+                        icon: reaction == 'down'
+                            ? Icons.thumb_down_alt_rounded
+                            : Icons.thumb_down_alt_outlined,
+                        onPressed: busy ? null : onNotHelpful,
+                        selected: reaction == 'down',
+                      ),
+                    Text(
+                      ai
+                          ? s.t('aiInsights.card.aiCanBeWrong')
+                          : s.t('aiInsights.card.tuneLocal'),
+                      style:
+                          text.labelSmall?.copyWith(color: cs.onSurfaceVariant),
                     ),
                   ],
                 ),
-              ),
-              if (onDismiss != null)
-                _IconAction(
-                  tooltip: 'Dismiss insight',
-                  icon: Icons.close_rounded,
-                  onPressed: busy ? null : onDismiss,
-                  selected: false,
-                ),
+              ],
             ],
           ),
-          const SizedBox(height: 10),
-          Text(
-            insight.body,
-            style: text.bodyMedium?.copyWith(height: 1.4),
-          ),
-          if (insight.detail != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              insight.detail!,
-              style: text.labelSmall?.copyWith(color: cs.onSurfaceVariant),
-            ),
-          ],
-          if (insight.amount != null || insight.date != null) ...[
-            const SizedBox(height: 10),
-            _InsightMeta(
-              amount: insight.amount,
-              date: insight.date,
-              tone: tone,
-            ),
-          ],
-          if (ai) ...[
-            const SizedBox(height: 10),
-            const _AdviceNote(),
-          ],
-          if (onHelpful != null || onNotHelpful != null) ...[
-            const SizedBox(height: 12),
-            const Divider(height: 1),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                if (onNotHelpful != null)
-                  _IconAction(
-                    tooltip: 'Not helpful',
-                    icon: Icons.thumb_down_alt_rounded,
-                    onPressed: busy ? null : onNotHelpful,
-                    selected: reaction == 'down',
-                  ),
-                if (onHelpful != null) ...[
-                  const SizedBox(width: 4),
-                  _IconAction(
-                    tooltip: 'Helpful',
-                    icon: Icons.thumb_up_alt_rounded,
-                    onPressed: busy ? null : onHelpful,
-                    selected: reaction == 'up',
-                  ),
-                ],
-                const Spacer(),
-                Text(
-                  insight.aiGenerated
-                      ? 'AI answers can be wrong.'
-                      : 'Local rules can be tuned in Settings.',
-                  style: Theme.of(context)
-                      .textTheme
-                      .labelSmall
-                      ?.copyWith(color: cs.onSurfaceVariant),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
+        ));
   }
 
   static Color _toneColor(BuildContext context, InsightTone tone) {
@@ -204,17 +204,18 @@ class InsightCard extends StatelessWidget {
         InsightKind.feeTip => Icons.receipt_long_rounded,
       };
 
-  static String _severityLabel(Insight insight) => switch (insight.tone) {
-        InsightTone.danger => 'Action needed',
-        InsightTone.warning => 'Watch',
-        InsightTone.success => 'On track',
+  static String _severityLabel(Insight insight, AppStrings s) =>
+      switch (insight.tone) {
+        InsightTone.danger => s.t('aiInsights.sev.danger'),
+        InsightTone.warning => s.t('aiInsights.sev.warning'),
+        InsightTone.success => s.t('aiInsights.sev.success'),
         InsightTone.info => switch (insight.kind) {
-            InsightKind.summary => 'Monthly summary',
-            InsightKind.overspending => 'Budget alert',
-            InsightKind.forecast => 'Forecast',
-            InsightKind.unusualTransaction => 'Unusual payment',
-            InsightKind.subscription => 'Subscription',
-            InsightKind.feeTip => 'Fee tip',
+            InsightKind.summary => s.t('aiInsights.sev.summary'),
+            InsightKind.overspending => s.t('aiInsights.sev.overspending'),
+            InsightKind.forecast => s.t('aiInsights.sev.forecast'),
+            InsightKind.unusualTransaction => s.t('aiInsights.sev.unusual'),
+            InsightKind.subscription => s.t('aiInsights.sev.subscription'),
+            InsightKind.feeTip => s.t('aiInsights.sev.feeTip'),
           },
       };
 
@@ -257,7 +258,6 @@ class _SeverityChip extends StatelessWidget {
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: color,
                   fontWeight: FontWeight.w700,
-                  fontSize: 11,
                 ),
           ),
         ],
@@ -315,7 +315,7 @@ class _AiPill extends StatelessWidget {
         children: [
           Icon(Icons.auto_awesome_rounded, size: 13, color: cs.primary),
           const SizedBox(width: 4),
-          Text('AI',
+          Text(AppStrings.of(context).t('aiInsights.card.aiPill'),
               style: Theme.of(context)
                   .textTheme
                   .labelSmall
@@ -339,10 +339,9 @@ class _AdviceNote extends StatelessWidget {
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            'AI-generated · not financial advice',
+            AppStrings.of(context).t('aiInsights.card.notAdvice'),
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: cs.onSurfaceVariant,
-                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                   height: 1.3,
                 ),
@@ -371,7 +370,7 @@ class _InsightMeta extends StatelessWidget {
     return Row(
       children: [
         if (amount != null) ...[
-          Icon(Icons.attach_money, size: 16, color: tone),
+          Icon(Icons.payments_outlined, size: 16, color: tone),
           const SizedBox(width: 4),
           Text(
             ksh(amount!),

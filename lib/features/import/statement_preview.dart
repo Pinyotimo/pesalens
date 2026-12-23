@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:isolate';
 
-import 'package:drift/drift.dart'
-    show InsertMode, Value;
+import 'package:drift/drift.dart' show InsertMode, Value;
 
 import '../../core/bucket.dart';
 import '../../core/models/mpesa_transaction.dart';
@@ -58,7 +57,8 @@ class StatementPreview {
   int get newCount => entries.where((e) => e.kind == PreviewKind.ready).length;
   int get duplicateCount =>
       entries.where((e) => e.kind == PreviewKind.duplicate).length;
-  int get errorCount => entries.where((e) => e.kind == PreviewKind.error).length;
+  int get errorCount =>
+      entries.where((e) => e.kind == PreviewKind.error).length;
   int get scanned => entries.length + skippedNotCompleted;
 
   List<MpesaTransaction> get toImport => entries
@@ -75,9 +75,8 @@ class StatementPreview {
   List<StatementPreviewEntry> get errors =>
       entries.where((e) => e.kind == PreviewKind.error).toList();
 
-  List<StatementPreviewEntry> get duplicates => entries
-      .where((e) => e.kind == PreviewKind.duplicate)
-      .toList();
+  List<StatementPreviewEntry> get duplicates =>
+      entries.where((e) => e.kind == PreviewKind.duplicate).toList();
 
   String get headline {
     if (scanned == 0) return 'No statement rows found.';
@@ -197,8 +196,7 @@ class StatementCommitResult {
   /// exactly those and nothing else).
   final List<String> insertedUnparsedBodies;
 
-  String get summary =>
-      '$added new transaction${added == 1 ? '' : 's'}, '
+  String get summary => '$added new transaction${added == 1 ? '' : 's'}, '
       '$duplicates duplicate${duplicates == 1 ? '' : 's'} skipped'
       '${unparsed > 0 ? ', $unparsed not recognised' : ''}'
       '${skippedNotCompleted > 0 ? ', $skippedNotCompleted not completed' : ''}.';
@@ -327,8 +325,8 @@ extension ImportUndo on AppDb {
             await (delete(transactions)..where((t) => t.code.isIn(chunk))).go();
       }
       for (var i = 0; i < unparsedBodies.length; i += 500) {
-        final chunk =
-            unparsedBodies.sublist(i, (i + 500).clamp(0, unparsedBodies.length));
+        final chunk = unparsedBodies.sublist(
+            i, (i + 500).clamp(0, unparsedBodies.length));
         removed += await (delete(unparsedMessages)
               ..where((u) => u.body.isIn(chunk)))
             .go();

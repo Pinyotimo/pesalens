@@ -176,16 +176,41 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
       builder: (context) => AlertDialog(
         title: Text(s.t('aiInsights.enableTitle')),
         content: SingleChildScrollView(
-          child: Text(
-            s.t('aiInsights.enableBody'),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(s.t('aiInsights.enableBody')),
+              const SizedBox(height: 12),
+              _DisclosureRow(
+                icon: Icons.arrow_forward_rounded,
+                title: s.t('aiInsights.sentTitle'),
+                body: s.t('aiInsights.sentBody'),
+              ),
+              const SizedBox(height: 8),
+              _DisclosureRow(
+                icon: Icons.block_outlined,
+                title: s.t('aiInsights.neverTitle'),
+                body: s.t('aiInsights.neverBody'),
+                muted: true,
+              ),
+              const SizedBox(height: 8),
+              _DisclosureRow(
+                icon: Icons.info_outline_rounded,
+                title: s.t('aiInsights.card.notAdvice'),
+                body: s.t('aiInsights.previewFirst'),
+              ),
+            ],
           ),
         ),
         actions: [
           TextButton(
+            style: AppTouch.button,
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(s.t('aiInsights.cancel')),
           ),
           FilledButton(
+            style: AppTouch.button,
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(s.t('aiInsights.enableAction')),
           ),
@@ -543,7 +568,9 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
                       Row(
                         children: [
                           _StatusPill(
-                            label: _optIn ? 'On' : 'Off',
+                            label: _optIn
+                                ? s.t('aiInsights.on')
+                                : s.t('aiInsights.off'),
                             color: _optIn ? cs.primary : cs.onSurfaceVariant,
                           ),
                           const SizedBox(width: 8),
@@ -600,12 +627,20 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
                       child: Text(
                         s.f('aiInsights.aiUnavailable', {'error': _aiError!}),
                         style: text.bodySmall?.copyWith(
-                          color: AppColors.warning(context),
+                          color: cs.onSurface,
                           height: 1.35,
                         ),
                       ),
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                s.t('aiInsights.aiErrorNext'),
+                style: text.labelSmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                  height: 1.35,
                 ),
               ),
             ],
@@ -691,7 +726,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
           Text(_error!, style: text.bodySmall?.copyWith(height: 1.4)),
           const SizedBox(height: 6),
           Text(
-            'Nothing was sent. Your data stays on this device.',
+            s.t('aiInsights.nothingSent'),
             style: text.labelSmall?.copyWith(
               color: cs.onSurfaceVariant,
               height: 1.35,
@@ -1059,3 +1094,43 @@ class _PrivacyRow extends StatelessWidget {
 }
 
 /// Banner shown when at least one insight carries AI-generated wording.
+
+/// Titled disclosure line (icon + heading + body) for the opt-in dialog.
+class _DisclosureRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String body;
+  final bool muted;
+
+  const _DisclosureRow({
+    required this.icon,
+    required this.title,
+    required this.body,
+    this.muted = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: muted ? cs.onSurfaceVariant : cs.primary),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title,
+                  style:
+                      text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(body, style: text.bodySmall?.copyWith(height: 1.35)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

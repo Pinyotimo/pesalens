@@ -17,4 +17,7 @@ class HoldingValue {
   double get value => shares * price;
   double get cost => shares * avgBuyPrice;
   double get pl => value - cost;
+
+  /// Gain or loss as a percentage of cost; 0 when there is no cost basis.
+  double get gainPercent => cost == 0 ? 0 : pl / cost * 100;
 }

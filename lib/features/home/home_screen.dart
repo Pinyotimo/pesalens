@@ -8,6 +8,13 @@ import '../../core/profile.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
+import '../../core/security/app_lock_controller.dart';
+import '../shell/guidance.dart';
+import '../charts/analysis_screen.dart';
+import '../more/sms_permissions_screen.dart';
+import '../notifications/notifications_settings_screen.dart';
+import 'data_health.dart';
+import '../shell/quick_add.dart';
 import '../transactions/tag_store.dart';
 import '../import/import_ui.dart';
 import '../reports/report_service.dart';
@@ -25,6 +32,9 @@ class _HomeData {
   final List<TxRow> recent;
   final Map<String, List<TagChip>> tagsByCode;
   final List<RecurringPayment> billsDue;
+  final bool themePicked;
+  final bool checklistDismissed;
+  final DataHealth health;
   _HomeData(
       this.balance,
       this.balanceHistory,
@@ -34,7 +44,10 @@ class _HomeData {
       this.hasAssets,
       this.recent,
       this.tagsByCode,
-      this.billsDue);
+      this.billsDue,
+      this.themePicked,
+      this.checklistDismissed,
+      this.health);
 }
 
 /// A deterministic, on-device summary of the current month. No network or LLM
@@ -141,6 +154,7 @@ class HomeScreen extends StatefulWidget {
   final ValueChanged<int> onGoTo; // switch shell tab
   final VoidCallback? onOpenReports;
   final VoidCallback onOpenSettings;
+  final AppLockController? appLockController;
   const HomeScreen({
     super.key,
     required this.db,
@@ -148,6 +162,7 @@ class HomeScreen extends StatefulWidget {
     required this.onGoTo,
     this.onOpenReports,
     required this.onOpenSettings,
+    this.appLockController,
   });
 
   @override
@@ -155,10 +170,20 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  Color get _onHero => Theme.of(context).colorScheme.onPrimary;
+  bool _checklistHidden = false;
+
   late Future<_HomeData> _future = _load();
+
+  /// Backup-folder status arrives after first paint so a slow or failing
+  /// file-system read can never keep Home on its loading spinner.
+  DataHealth? _fullHealth;
 
   Future<_HomeData> _load() async {
     final db = widget.db;
+    DataHealth.load(db).then((h) {
+      if (mounted) setState(() => _fullHealth = h);
+    }, onError: (_) {});
     final r = rangeFor(ReportPeriod.monthly, DateTime.now());
     final month = await db.between(
         r.start, r.end.subtract(const Duration(milliseconds: 1)));
@@ -180,8 +205,19 @@ class _HomeScreenState extends State<HomeScreen> {
     final history =
         await db.between(now.subtract(const Duration(days: 400)), now);
     final bills = billsDueSoon(detectRecurring(history, now: now), now);
-    return _HomeData(bal, hist, summarize(month), await db.budgetMap(), net,
-        assets.isNotEmpty || bal != null, recent.take(5).toList(), tags, bills);
+    return _HomeData(
+        bal,
+        hist,
+        summarize(month),
+        await db.budgetMap(),
+        net,
+        assets.isNotEmpty || bal != null,
+        recent.take(5).toList(),
+        tags,
+        bills,
+        await GuidanceStore.themePicked(),
+        await GuidanceStore.checklistDismissed(),
+        await DataHealth.loadQuick(widget.db));
   }
 
   Future<void> _import() async {
@@ -195,9 +231,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openTx(TxRow r) async {
     await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-          builder: (_) =>
-              TransactionDetailsScreen(db: widget.db, transaction: r)),
+      appRoute((_) => TransactionDetailsScreen(db: widget.db, transaction: r)),
     );
     if (mounted) {
       setState(() {
@@ -247,12 +281,34 @@ class _HomeScreenState extends State<HomeScreen> {
                       stagger(_header(context)),
                       const SizedBox(height: 20),
                       stagger(_balanceHero(context, d)),
+                      const SizedBox(height: 12),
+                      stagger(_health(context, d)),
+                      if (!d.checklistDismissed && !_checklistHidden) ...[
+                        const SizedBox(height: 16),
+                        stagger(_checklist(context, d)),
+                      ],
                       const SizedBox(height: 16),
                       stagger(_monthRow(context, d, wide)),
                       const SizedBox(height: 16),
                       stagger(_budgetCard(context, d)),
                       if (d.billsDue.isNotEmpty)
                         stagger(_billsCard(context, d)),
+                      stagger(Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: SoftCard(
+                          onTap: () => Navigator.push(context,
+                              appRoute((_) => AnalysisScreen(db: widget.db))),
+                          child: Row(children: [
+                            IconBadge(
+                                icon: Icons.donut_large_rounded,
+                                color: Theme.of(context).colorScheme.primary,
+                                size: 40),
+                            const SizedBox(width: 12),
+                            Expanded(child: Text(s.t('analysis.title'))),
+                            const Icon(Icons.chevron_right_rounded, size: 20),
+                          ]),
+                        ),
+                      )),
                       stagger(SoftCard(
                         onTap: () {
                           widget.onOpenReports?.call();
@@ -274,6 +330,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           ],
                         ),
                       )),
+                      if (d.recent.isEmpty)
+                        stagger(const ContextTip(
+                            id: 'home_empty', messageKey: 'tip.homeEmpty')),
                       stagger(SectionHeader(s.t('home.recent'),
                           action: d.recent.isEmpty ? null : s.t('home.seeAll'),
                           onAction: () => widget.onGoTo(1))),
@@ -314,6 +373,68 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _health(BuildContext context, _HomeData d) {
+    void open(Widget screen) =>
+        Navigator.push(context, appRoute((_) => screen)).then((_) {
+          if (mounted) setState(() => _future = _load());
+        });
+    return ListenableBuilder(
+      listenable: widget.appLockController ?? widget.profile,
+      builder: (_, __) => DataHealthStrip(
+        health: _fullHealth ?? d.health,
+        lockEnabled: widget.appLockController?.enabled ?? false,
+        onSync: () => open(SmsPermissionsScreen(db: widget.db)),
+        onReview: () => open(SmsPermissionsScreen(db: widget.db)),
+        onBackup: () => open(NotificationsSettingsScreen(db: widget.db)),
+        onLock: widget.onOpenSettings,
+      ),
+    );
+  }
+
+  Widget _checklist(BuildContext context, _HomeData d) {
+    return FirstRunChecklist(
+      steps: [
+        ChecklistStep(
+          id: 'data',
+          icon: Icons.sms_rounded,
+          titleKey: 'checklist.dataTitle',
+          hintKey: 'checklist.dataHint',
+          done: d.balance != null || d.recent.isNotEmpty,
+          onTap: _import,
+        ),
+        ChecklistStep(
+          id: 'budget',
+          icon: Icons.pie_chart_rounded,
+          titleKey: 'checklist.budgetTitle',
+          hintKey: 'checklist.budgetHint',
+          done: d.budgets.isNotEmpty,
+          onTap: () => widget.onGoTo(3),
+        ),
+        ChecklistStep(
+          id: 'theme',
+          icon: Icons.palette_rounded,
+          titleKey: 'checklist.themeTitle',
+          hintKey: 'checklist.themeHint',
+          done: d.themePicked,
+          onTap: widget.onOpenSettings,
+        ),
+        ChecklistStep(
+          id: 'lock',
+          icon: Icons.lock_outline_rounded,
+          titleKey: 'checklist.lockTitle',
+          hintKey: 'checklist.lockHint',
+          done: widget.appLockController?.enabled ?? false,
+          optional: true,
+          onTap: widget.onOpenSettings,
+        ),
+      ],
+      onDismiss: () {
+        setState(() => _checklistHidden = true);
+        GuidanceStore.dismissChecklist();
+      },
     );
   }
 
@@ -438,15 +559,22 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 6),
           Text(s.t('home.setupBody'),
               style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.88), height: 1.4)),
+                  color: _onHero.withValues(alpha: 0.88), height: 1.4)),
           const SizedBox(height: 16),
           FilledButton.icon(
             style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: const Color(0xFF0B7C80)),
+                backgroundColor: _onHero,
+                foregroundColor: Theme.of(context).colorScheme.primary),
             onPressed: _import,
             icon: const Icon(Icons.sms_rounded),
             label: Text(s.t('home.import')),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            style: TextButton.styleFrom(
+                foregroundColor: _onHero, minimumSize: const Size(48, 48)),
+            onPressed: () => showQuickAdd(context, widget.db),
+            child: Text(s.t('tx.emptyManual')),
           ),
         ]),
       );
@@ -466,16 +594,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Text(s.t('home.balance'),
-                    style:
-                        TextStyle(color: Colors.white.withValues(alpha: 0.85))),
+                    style: TextStyle(color: _onHero.withValues(alpha: 0.85))),
                 const Spacer(),
                 Text(
                     s.f('home.asOf', {
                       'date': DateFormat('d MMM, h:mm a').format(bal.at),
                     }),
                     style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.white.withValues(alpha: 0.7))),
+                        fontSize: 11, color: _onHero.withValues(alpha: 0.7))),
               ]),
               const SizedBox(height: 4),
               FittedBox(
@@ -483,7 +609,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: AnimatedMoney(
                     value: bal.balance,
                     style: const TextStyle(
-                        fontSize: 38,
+                        fontSize: 40,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -1)),
               ),
@@ -506,7 +632,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             spots: spots,
                             isCurved: true,
                             barWidth: 3,
-                            color: Colors.white,
+                            color: _onHero,
                             dotData: const FlDotData(show: false),
                             belowBarData: BarAreaData(
                               show: true,
@@ -514,8 +640,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                 begin: Alignment.topCenter,
                                 end: Alignment.bottomCenter,
                                 colors: [
-                                  Colors.white.withValues(alpha: 0.32),
-                                  Colors.white.withValues(alpha: 0),
+                                  _onHero.withValues(alpha: 0.32),
+                                  _onHero.withValues(alpha: 0),
                                 ],
                               ),
                             ),
@@ -567,7 +693,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Text(
                 s.t('home.snapshot'),
                 style: TextStyle(
-                  color: Colors.white,
+                  color: _onHero,
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
                 ),
@@ -577,7 +703,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 s.t('home.local'),
                 style: TextStyle(
                   fontSize: 11,
-                  color: Colors.white.withValues(alpha: 0.7),
+                  color: _onHero.withValues(alpha: 0.7),
                 ),
               ),
             ],
@@ -612,16 +738,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: LinearProgressIndicator(
                     value: (budgetedSpent / budget).clamp(0.0, 1.0),
                     minHeight: 6,
-                    backgroundColor: Colors.white.withValues(alpha: 0.2),
-                    valueColor:
-                        const AlwaysStoppedAnimation<Color>(Colors.white),
+                    backgroundColor: _onHero.withValues(alpha: 0.2),
+                    valueColor: AlwaysStoppedAnimation<Color>(_onHero),
                   ),
                 )
               : ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
                     height: 6,
-                    color: Colors.white.withValues(alpha: 0.2),
+                    color: _onHero.withValues(alpha: 0.2),
                   ),
                 ),
           const SizedBox(height: 6),
@@ -639,40 +764,47 @@ class _HomeScreenState extends State<HomeScreen> {
                 : s.t('home.addBudgetHint'),
             style: TextStyle(
               fontSize: 12,
-              color: Colors.white.withValues(alpha: 0.8),
+              color: _onHero.withValues(alpha: 0.8),
             ),
           ),
           const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(insight.icon, size: 26, color: Colors.white),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      insight.title,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: _onHero.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(insight.icon, size: 26, color: _onHero),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        insight.title,
+                        style: TextStyle(
+                          color: _onHero,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      insight.detail,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.9),
-                        fontSize: 12.5,
-                        height: 1.35,
+                      const SizedBox(height: 2),
+                      Text(
+                        insight.detail,
+                        style: TextStyle(
+                          color: _onHero.withValues(alpha: 0.9),
+                          fontSize: 12.5,
+                          height: 1.35,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -829,10 +961,11 @@ class _HeroPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onHero = Theme.of(context).colorScheme.onPrimary;
     final content = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.14),
+        color: onHero.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -843,7 +976,7 @@ class _HeroPill extends StatelessWidget {
             label,
             style: TextStyle(
               fontSize: 11,
-              color: Colors.white.withValues(alpha: 0.75),
+              color: onHero.withValues(alpha: 0.75),
             ),
           ),
           const SizedBox(height: 2),
@@ -851,10 +984,10 @@ class _HeroPill extends StatelessWidget {
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
-              color: Colors.white,
+              color: onHero,
             ),
           ),
         ],

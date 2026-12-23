@@ -47,12 +47,14 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
       if (widget.lockIsHome) return;
       if (_lockRoutePushed) return;
       _lockRoutePushed = true;
-      navigator.push(
-        MaterialPageRoute(
-          fullscreenDialog: true,
-          builder: (_) => AppLockScreen(controller: widget.controller),
-        ),
-      ).whenComplete(() => _lockRoutePushed = false);
+      navigator
+          .push(
+            MaterialPageRoute(
+              fullscreenDialog: true,
+              builder: (_) => AppLockScreen(controller: widget.controller),
+            ),
+          )
+          .whenComplete(() => _lockRoutePushed = false);
     } else if (_lockRoutePushed) {
       _lockRoutePushed = false;
       // Pop after the gate's rebuild so its PopScope sees canPop: true.
@@ -108,6 +110,17 @@ class _AppLockScreenState extends State<AppLockScreen> {
   void initState() {
     super.initState();
     _pin.addListener(_onPinChanged);
+    // Offer the fingerprint/face prompt straight away, PIN stays as fallback.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = widget.controller;
+      if (mounted &&
+          c.locked &&
+          c.biometricsEnabled &&
+          c.biometricsAvailable &&
+          !c.isLockedOut) {
+        _unlockWithBiometric();
+      }
+    });
   }
 
   @override
@@ -162,7 +175,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
         _error = widget.controller.isLockedOut
             ? 'Too many attempts. Try again in '
                 '${_format(widget.controller.lockoutRemaining)}.'
-            : 'Biometric authentication failed. Enter your PIN.';
+            : 'Biometric unlock was cancelled or failed. Enter your PIN.';
       }
     });
   }
@@ -210,8 +223,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
                     'Unlock to continue. Your data stays on this device.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: cs.onSurfaceVariant,
-                    ),
+                          color: cs.onSurfaceVariant,
+                        ),
                   ),
                   const SizedBox(height: 24),
                   TextField(
@@ -233,10 +246,9 @@ class _AppLockScreenState extends State<AppLockScreen> {
                   ),
                   const SizedBox(height: 12),
                   FilledButton(
-                    onPressed:
-                        _busy || lockedOut || _pin.text.isEmpty
-                            ? null
-                            : _unlockWithPin,
+                    onPressed: _busy || lockedOut || _pin.text.isEmpty
+                        ? null
+                        : _unlockWithPin,
                     child: _busy
                         ? const SizedBox(
                             height: 20,
@@ -248,7 +260,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
                   if (canBiometric) ...[
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
-                      onPressed: _busy || lockedOut ? null : _unlockWithBiometric,
+                      onPressed:
+                          _busy || lockedOut ? null : _unlockWithBiometric,
                       icon: const Icon(Icons.fingerprint_rounded),
                       label: const Text('Use biometrics'),
                     ),
@@ -260,8 +273,8 @@ class _AppLockScreenState extends State<AppLockScreen> {
                         : 'Your PIN is stored only on this device.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: cs.onSurfaceVariant,
-                    ),
+                          color: cs.onSurfaceVariant,
+                        ),
                   ),
                 ],
               ),

@@ -37,7 +37,8 @@ void main() {
   testWidgets(
       'bottom navigation is Home, Transactions, Insights, Budgets, More',
       (tester) async {
-    tester.view.physicalSize = const Size(560, 900);
+    // Tall so every More section is built (the hub is now grouped and lazy).
+    tester.view.physicalSize = const Size(560, 2600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(_harness(db));
@@ -78,7 +79,9 @@ void main() {
       'Manage Tags',
       'M-Pesa Messages & Permissions',
       'Notifications',
-      'Profile',
+      'Analysis',
+      'Help & FAQ',
+      'Backup & restore',
       'Share with Friends',
     ]) {
       if (find.text(label).evaluate().isEmpty) missing.add(label);

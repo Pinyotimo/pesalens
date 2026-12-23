@@ -7,7 +7,9 @@ import '../../core/theme.dart';
 import '../../data/database.dart';
 import '../ai/ai_insights_screen.dart';
 import '../assets/assets_screen.dart';
+import '../charts/analysis_screen.dart';
 import '../goals/goals_screen.dart';
+import '../help/help_screen.dart';
 import '../budget/budget_screen.dart';
 import '../home/home_screen.dart';
 import '../more/more_screen.dart';
@@ -16,6 +18,7 @@ import '../settings/settings_screen.dart';
 import '../transactions/transaction_details_screen.dart';
 import '../transactions/transactions_screen.dart';
 import 'app_router.dart';
+import 'guidance.dart';
 import 'quick_add.dart';
 import 'search_screen.dart';
 
@@ -79,8 +82,8 @@ class _AppShellState extends State<AppShell> {
   void _openSettings() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => SettingsScreen(
+      appRoute(
+        (_) => SettingsScreen(
           db: widget.db,
           controller: widget.themeController,
           profile: widget.profile,
@@ -102,11 +105,10 @@ class _AppShellState extends State<AppShell> {
           // Home keeps its original Reports entry point (unchanged behaviour).
           onOpenReports: () => Navigator.push(
             context,
-            MaterialPageRoute(
-              builder: (_) => ReportsScreen(db: widget.db),
-            ),
+            appRoute((_) => ReportsScreen(db: widget.db)),
           ),
           onOpenSettings: _openSettings,
+          appLockController: widget.appLockController,
         ),
         TransactionsScreen(
           key: const ValueKey('tab-transactions'),
@@ -125,6 +127,7 @@ class _AppShellState extends State<AppShell> {
           db: widget.db,
           themeController: widget.themeController,
           profile: widget.profile,
+          appLockController: widget.appLockController,
         ),
       ],
     );
@@ -152,6 +155,12 @@ class _AppShellState extends State<AppShell> {
       case AppRoutes.aiInsights:
         _pushPage(() => AiInsightsScreen(db: widget.db));
         return true;
+      case AppRoutes.analysis:
+        _pushPage(() => AnalysisScreen(db: widget.db));
+        return true;
+      case AppRoutes.help:
+        _pushPage(() => HelpScreen(db: widget.db));
+        return true;
       case AppRoutes.search:
         _pushPage(() => SearchScreen(
               db: widget.db,
@@ -172,7 +181,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _pushPage(Widget Function() builder) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => builder()));
+    Navigator.push(context, appRoute((_) => builder()));
   }
 
   Future<void> _openTransaction(String code) async {
@@ -230,8 +239,17 @@ class _AppShellState extends State<AppShell> {
     final wide = width >= Breakpoints.compact;
     final pages = _pages();
 
+    // Back from any other tab returns to Home first; Home exits the app.
+    Widget guard(Widget child) => PopScope(
+          canPop: _index == 0,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _goToTab(0);
+          },
+          child: child,
+        );
+
     if (wide) {
-      return Scaffold(
+      return guard(Scaffold(
         body: Row(
           children: [
             SafeArea(
@@ -269,10 +287,10 @@ class _AppShellState extends State<AppShell> {
           ],
         ),
         floatingActionButton: _globalActions(),
-      );
+      ));
     }
 
-    return Scaffold(
+    return guard(Scaffold(
       body: pages,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
@@ -287,6 +305,6 @@ class _AppShellState extends State<AppShell> {
         ],
       ),
       floatingActionButton: _globalActions(),
-    );
+    ));
   }
 }

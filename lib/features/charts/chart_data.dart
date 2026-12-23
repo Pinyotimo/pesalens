@@ -8,10 +8,42 @@ import 'chart_range.dart';
 /// One expense category in a chart.
 @immutable
 class ChartCategory {
-  const ChartCategory(this.name, this.value);
+  const ChartCategory(this.name, this.value, {this.grouped = false});
 
   final String name;
   final double value;
+
+  /// True for the synthetic "Other" slice that merges small categories.
+  final bool grouped;
+}
+
+/// Caps a category list at [maxSlices] for a readable donut/legend.
+///
+/// Sorts largest first, drops non-positive values, keeps the top
+/// `maxSlices - 1` and merges everything else (plus any real category called
+/// 'Other') into one grouped slice labelled [otherLabel]. The sum of the
+/// result always equals the sum of the positive inputs, so slices, legend
+/// and table reconcile with total spend. The merged slice is always last.
+List<ChartCategory> groupSmallCategories(
+  List<ChartCategory> categories,
+  String otherLabel, {
+  int maxSlices = 7,
+}) {
+  final positive = categories.where((c) => c.value > 0).toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  final named = positive.where((c) => c.name != 'Other' && !c.grouped).toList();
+  final rest = positive.where((c) => c.name == 'Other' || c.grouped).toList();
+  final keep = maxSlices - 1;
+  final head =
+      named.length > maxSlices || rest.isNotEmpty && named.length > keep
+          ? named.take(keep).toList()
+          : named;
+  final merged = [...named.skip(head.length), ...rest]
+      .fold<double>(0, (a, c) => a + c.value);
+  return [
+    ...head,
+    if (merged > 0) ChartCategory(otherLabel, merged, grouped: true),
+  ];
 }
 
 /// One merchant / payee bar.
@@ -75,6 +107,7 @@ class ChartData {
     required this.previousIncome,
     required this.previousExpenses,
     required this.monthlyBudget,
+    this.previousFees = 0,
   });
 
   final ChartRangeWindow window;
@@ -90,11 +123,14 @@ class ChartData {
   final double previousIncome;
   final double previousExpenses;
 
+  /// Fees in the previous window, so net is comparable like-for-like.
+  final double previousFees;
+
   /// Sum of all monthly category budgets (0 when none are set).
   final double monthlyBudget;
 
   double get net => income - expenses - fees;
-  double get previousNet => previousIncome - previousExpenses;
+  double get previousNet => previousIncome - previousExpenses - previousFees;
   double get netDelta => net - previousNet;
 
   bool get hasBudget => monthlyBudget > 0;
@@ -202,6 +238,7 @@ ChartData buildChartData({
   ];
 
   final (income: prevIncome, expenses: prevExpenses) = _totals(previousRows);
+  final prevFees = previousRows.fold<double>(0, (a, t) => a + t.fee);
 
   return ChartData(
     window: window,
@@ -229,6 +266,7 @@ ChartData buildChartData({
     count: count,
     previousIncome: prevIncome,
     previousExpenses: prevExpenses,
+    previousFees: prevFees,
     monthlyBudget: monthlyBudget,
   );
 }

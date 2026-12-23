@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../core/format.dart';
 import '../../core/localization.dart';
+import '../../core/styling.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
@@ -302,16 +303,16 @@ class _AssetsScreenState extends State<AssetsScreen> {
                               onPressed: () => _deleteHolding(context, h),
                             ),
                           ]),
-                          Text(
-                            s.f('assets.costLine', {
+                          _GainLossLine(
+                            gain: h.pl >= 0,
+                            text: s.f('assets.costLine', {
                               'cost': _money(h.cost),
-                              'pl':
-                                  '${h.pl >= 0 ? '+' : '−'}${_money(h.pl.abs())}',
+                              'pl': '${h.pl >= 0 ? '+' : '−'}${_money(h.pl.abs())}'
+                                  ' (${h.gainPercent >= 0 ? '+' : '−'}${h.gainPercent.abs().toStringAsFixed(1)}%)',
                             }),
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: h.pl >= 0 ? Colors.green : cs.error,
-                            ),
+                            label: h.pl >= 0
+                                ? s.t('assets.gain')
+                                : s.t('assets.loss'),
                           ),
                           const SizedBox(height: 8),
                         ],
@@ -326,36 +327,46 @@ class _AssetsScreenState extends State<AssetsScreen> {
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: SizedBox(
-                              height: 16,
-                              child: TweenAnimationBuilder<double>(
-                                tween: Tween(begin: 0, end: 1),
-                                duration: const Duration(milliseconds: 900),
-                                curve: Curves.easeOutCubic,
-                                builder: (_, t, __) => Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: FractionallySizedBox(
-                                    widthFactor: t,
-                                    child: Row(children: [
-                                      for (final e in kinds)
-                                        Expanded(
-                                          flex: (e.value / totalAssets * 1000)
-                                              .round()
-                                              .clamp(1, 1000),
-                                          child: Container(
-                                            margin:
-                                                const EdgeInsets.only(right: 2),
-                                            color: _colorFor(e.key),
-                                          ),
-                                        ),
-                                    ]),
+                          Semantics(
+                              label: s.f('assets.allocationSummary', {
+                                'items': kinds
+                                    .map((e) =>
+                                        '${_kindLabel(e.key, s)} ${(e.value / totalAssets * 100).round()}%')
+                                    .join(', ')
+                              }),
+                              excludeSemantics: true,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: SizedBox(
+                                  height: 16,
+                                  child: TweenAnimationBuilder<double>(
+                                    tween: Tween(begin: 0, end: 1),
+                                    duration: AppMotion.duration(
+                                        context, AppMotion.slow),
+                                    curve: Curves.easeOutCubic,
+                                    builder: (_, t, __) => Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: FractionallySizedBox(
+                                        widthFactor: t,
+                                        child: Row(children: [
+                                          for (final e in kinds)
+                                            Expanded(
+                                              flex:
+                                                  (e.value / totalAssets * 1000)
+                                                      .round()
+                                                      .clamp(1, 1000),
+                                              child: Container(
+                                                margin: const EdgeInsets.only(
+                                                    right: 2),
+                                                color: _colorFor(e.key),
+                                              ),
+                                            ),
+                                        ]),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
-                          ),
+                              )),
                           const SizedBox(height: 14),
                           Wrap(spacing: 16, runSpacing: 8, children: [
                             for (final e in kinds)
@@ -368,7 +379,7 @@ class _AssetsScreenState extends State<AssetsScreen> {
                                         shape: BoxShape.circle)),
                                 const SizedBox(width: 6),
                                 Text(
-                                    '${e.key} · ${(e.value / totalAssets * 100).round()}%',
+                                    '${_kindLabel(e.key, s)} · ${(e.value / totalAssets * 100).round()}%',
                                     style: TextStyle(
                                         fontSize: 12.5,
                                         color: cs.onSurfaceVariant)),
@@ -470,6 +481,37 @@ class _AssetsScreenState extends State<AssetsScreen> {
               ];
             },
           ),
+      ]),
+    );
+  }
+}
+
+/// Gain/loss line with an arrow and a text label, so direction never relies on
+/// colour alone.
+class _GainLossLine extends StatelessWidget {
+  const _GainLossLine(
+      {required this.gain, required this.text, required this.label});
+
+  final bool gain;
+  final String text;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final color =
+        gain ? AppColors.income(context) : Theme.of(context).colorScheme.error;
+    return Semantics(
+      label: '$label. $text',
+      excludeSemantics: true,
+      child: Row(children: [
+        Icon(gain ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
+            size: 14, color: color),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(text,
+              style: TextStyle(
+                  fontSize: 11.5, color: color, fontWeight: FontWeight.w600)),
+        ),
       ]),
     );
   }

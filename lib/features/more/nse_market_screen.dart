@@ -768,7 +768,7 @@ class _QuoteRow extends StatelessWidget {
     final changeText = change == null
         ? '—'
         : '${up ? '+' : ''}${change.toStringAsFixed(2)} '
-            '(${changePercent == null ? '—' : '${changePercent.toStringAsFixed(2)}%'})';
+            '(${changePercent == null ? '—' : '${changePercent > 0 ? '+' : ''}${changePercent.toStringAsFixed(2)}%'})';
     final priceText = ksh2(price);
     final meta = <String>[
       if (ticker.volume != null)

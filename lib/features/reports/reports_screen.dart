@@ -6,7 +6,9 @@ import '../../core/localization.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
+import '../charts/category_detail_screen.dart';
 import '../charts/chart_card.dart';
+import '../charts/chart_data.dart';
 import '../fees/fees_screen.dart';
 import '../import/import_ui.dart';
 import 'report_service.dart';
@@ -114,7 +116,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
             }
             final b = snap.data!;
             final s = b.current;
-            final cats = s.byCategory.entries.toList();
+            // Donut, legend and table share one grouped list (max 7 slices,
+            // small ones merged into "Other") that still sums to total spend.
+            final cats = [
+              for (final c in groupSmallCategories([
+                for (final e in s.byCategory.entries)
+                  ChartCategory(e.key, e.value),
+              ], str.t('chart.other')))
+                MapEntry(c.name, c.value),
+            ];
             final delta = _delta(str, s.expenses, b.previous.expenses);
 
             return LayoutBuilder(builder: (context, c) {
@@ -445,6 +455,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       style:
                           TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
                 ),
+                if (cats[i].key != AppStrings.of(context).t('chart.other'))
+                  IconButton(
+                    icon: const Icon(Icons.chevron_right_rounded),
+                    tooltip: AppStrings.of(context)
+                        .f('analysis.drillTooltip', {'category': cats[i].key}),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => CategoryDetailScreen(
+                            db: widget.db, category: cats[i].key),
+                      ),
+                    ),
+                  ),
               ]),
               const SizedBox(height: 6),
               AnimatedBar(

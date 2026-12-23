@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../shell/guidance.dart';
 import 'package:flutter/services.dart';
 import '../../core/localization.dart';
 import '../../core/categories.dart';
@@ -137,6 +138,9 @@ class _BudgetScreenState extends State<BudgetScreen> {
                       onPressed: () => _go(1)),
                 ])),
                 const SizedBox(height: 12),
+                if (entries.isEmpty)
+                  stagger(const ContextTip(
+                      id: 'budgets_start', messageKey: 'tip.budgets')),
                 if (entries.isEmpty)
                   stagger(EmptyState(
                     icon: Icons.pie_chart_rounded,

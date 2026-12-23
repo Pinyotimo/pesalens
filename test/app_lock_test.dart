@@ -288,7 +288,7 @@ void main() {
     expect(find.text('Pesa Planner is locked'), findsOneWidget);
   });
 
-  testWidgets('gate unlocks with biometrics when enabled', (tester) async {
+  testWidgets('gate offers biometrics automatically and unlocks', (tester) async {
     await storage.save(
       AppLockConfig.create(pin: '1234', biometricsEnabled: true),
     );
@@ -314,12 +314,44 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // The prompt is shown on its own as soon as the lock screen appears.
+    expect(biometrics.attempts, 1);
+    expect(lockedController.locked, isFalse);
+    expect(find.text('Home content'), findsOneWidget);
+  });
+
+  testWidgets('cancelled automatic biometric falls back to the button',
+      (tester) async {
+    await storage.save(
+      AppLockConfig.create(pin: '1234', biometricsEnabled: true),
+    );
+    biometrics.authenticateResult = false;
+    final lockedController = AppLockController(
+      storage: storage,
+      biometrics: biometrics,
+      secureWindow: secureWindow,
+      now: clock.call,
+    );
+    await lockedController.load();
+    final navigatorKey = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigatorKey,
+        builder: (context, navigator) => AppLockGate(
+          controller: lockedController,
+          navigatorKey: navigatorKey,
+          child: navigator ?? const SizedBox.shrink(),
+        ),
+        home: const Scaffold(body: Center(child: Text('Home content'))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(lockedController.locked, isTrue);
     expect(find.text('Use biometrics'), findsOneWidget);
-    await tester.pump();
+    biometrics.authenticateResult = true;
     await tester.tap(find.text('Use biometrics'));
     await tester.pumpAndSettle();
     expect(lockedController.locked, isFalse);
-    expect(find.text('Home content'), findsOneWidget);
   });
 }
 
