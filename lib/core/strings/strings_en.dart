@@ -476,14 +476,7 @@ const englishStrings = <String, String>{
   'aiInsights.refreshTooltip': 'Refresh insights',
   'aiInsights.enableTitle': 'Turn on AI insights?',
   'aiInsights.enableBody':
-      'AI insights first compute everything on this device. If you ask for '
-          'AI wording, this app sends the current month\'s totals and each '
-          'transaction\'s date, type, amount, fee, payee, category and bucket to '
-          'your AI proxy.\n\nIt does not send transaction codes, balances, raw '
-          'SMS text or your notes. Other months are not sent. The proxy is '
-          'authenticated with the x-ai-key secret saved on this device.\n\nYou '
-          'can turn AI off at any time; local insights keep working with no '
-          'network at all.',
+      'AI insights first compute everything on this device. If you ask for AI wording or an AI summary, this app sends your AI proxy, which passes it to your AI provider, the totals and each transaction\'s date, type, amount, fee, payee, category and bucket for the current month or the period you choose. A period summary also includes the previous period\'s totals.\n\nIt does not send transaction codes, balances, raw SMS text or your notes. The proxy is authenticated with the x-ai-key secret saved on this device.\n\nYou can turn AI off at any time; local insights keep working with no network at all.',
   'aiInsights.cancel': 'Cancel',
   'aiInsights.enableAction': 'Turn on AI insights',
   'aiInsights.enabledSnack':
@@ -496,10 +489,7 @@ const englishStrings = <String, String>{
   'aiInsights.statusOn': 'Local insights first · AI wording opt-in',
   'aiInsights.statusOff': 'Local insights · AI wording off',
   'aiInsights.statusOnBody':
-      'Everything here is computed on this device. When you ask for AI '
-          'wording, the current month totals and each transaction\'s date, type, '
-          'amount, fee, payee, category and bucket go to your AI proxy — only '
-          'after you preview and approve the exact request.',
+      'Everything here is computed on this device. When you ask for AI wording or a summary, that month\'s or period\'s totals and transactions (date, type, amount, fee, payee, category and bucket) go to your AI proxy and provider, only after you preview and approve the exact request.',
   'aiInsights.statusOffBody':
       'Everything here is computed on this device. AI wording is opt-in: '
           'nothing is sent to a proxy until you turn it on and approve a request. '
@@ -897,9 +887,8 @@ const englishStrings = <String, String>{
   'privacy.catBody': 'Sends payee names only (no amounts, no phone numbers) to '
       'the proxy address you chose, to suggest a category.',
   'privacy.insightsTitle': 'AI wording for insights',
-  'privacy.insightsBody': 'After you opt in and review a preview, sends this '
-      'month\'s transactions (date, type, amount, fee, payee, category) to '
-      'your proxy to word the insights. Nothing is sent until you tap Send.',
+  'privacy.insightsBody':
+      'After you opt in and review a preview, sends this month\'s or a chosen period\'s totals and transactions (date, type, amount, fee, payee, category) to your proxy, which passes them to your AI provider. Nothing goes until you tap Send.',
   'privacy.nseTitle': 'NSE market data',
   'privacy.nseBody': 'Fetches share prices from the feed address below. The '
       'request contains no personal data, only your network address and the '
@@ -1279,11 +1268,37 @@ const englishStrings = <String, String>{
   'aiInsights.off': 'Off',
   'aiInsights.nothingSent': 'Nothing was sent. Your data stays on this device.',
   'aiInsights.sentTitle': 'Sent with this request',
+  'periodSummary.title':
+      'Summary for a period',
+  'periodSummary.empty':
+      'No transactions in this period. Use the arrows to look at an earlier one.',
+  'periodSummary.totals':
+      'Income {income}, spent {spent}, fees {fees} across {count} transactions.',
+  'periodSummary.saved':
+      'You kept {amount} after spending and fees.',
+  'periodSummary.short':
+      'Spending and fees exceeded income by {amount}.',
+  'periodSummary.topCategory':
+      'Biggest category: {category}, {amount} ({share}% of spending).',
+  'periodSummary.topPayee':
+      'Most spent with {payee}: {amount}.',
+  'periodSummary.versus':
+      'Spending {change} against the previous period ({amount}).',
+  'periodSummary.ask':
+      'Get AI summary',
+  'periodSummary.aiLabel':
+      'AI-generated summary, not financial advice',
+  'periodSummary.period':
+      'Period',
+  'periodSummary.sent1':
+      'Totals, top categories and top payees for this period, plus the previous period\'s totals.',
+  'periodSummary.never2':
+      'Individual transactions from outside this period.',
   'aiInsights.sentBody':
-      'This month\'s totals and each transaction: date, type, amount, fee, payee, category and bucket.',
+      'Totals and transactions (date, type, amount, fee, payee, category, bucket) for this month or the period you choose, at most 80 of the largest. A period summary adds the previous period\'s totals.',
   'aiInsights.neverTitle': 'Never sent',
   'aiInsights.neverBody':
-      'Transaction codes, balances, raw SMS text, your notes, or any other month.',
+      'Transaction codes, balances, raw SMS text, your notes, or individual transactions from other periods.',
   'aiInsights.previewFirst':
       'You always see the exact request first and must tap Send to AI. Turn this off any time.',
   'aiInsights.aiErrorNext':
@@ -1315,7 +1330,7 @@ const englishStrings = <String, String>{
   'aiInsights.preview.sent1':
       'Current month totals: income, spending, fees and the number of transactions.',
   'aiInsights.preview.sent2':
-      'Each transaction in the month: date, type, amount, fee, payee, category and bucket.',
+      'Each transaction listed: date, type, amount, fee, payee, category and bucket. At most 80, the largest.',
   'aiInsights.preview.never1':
       'Transaction codes, balances, raw SMS text and your notes.',
   'aiInsights.preview.never2': 'Any month other than the current one.',

@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../../core/bucket.dart';
 import '../../data/database.dart';
+import '../reports/report_service.dart';
 import 'insight_models.dart';
 import '../../core/network_policy.dart';
 
@@ -119,6 +120,71 @@ class InsightAiClient {
 /// The exact JSON body sent to the proxy. Built by [InsightAiPayload.build] so
 /// tests and the "what is sent" preview always show the same bytes.
 class InsightAiPayload {
+  /// Most transactions ever listed in one request; totals always cover all.
+  static const maxTransactions = 80;
+
+  /// Request for a written summary of one period.
+  static Map<String, dynamic> buildPeriod({
+    required ReportPeriod period,
+    required DateRange range,
+    required ReportSummary current,
+    required ReportSummary previous,
+    required List<TxRow> rows,
+  }) {
+    Map<String, dynamic> totals(ReportSummary s) => {
+          'income': s.income,
+          'expenses': s.expenses,
+          'fees': s.fees,
+          'transactions': s.count,
+        };
+    List<Map<String, dynamic>> named(Iterable<MapEntry<String, double>> e) => [
+          for (final x in e) {'name': x.key, 'amount': x.value},
+        ];
+
+    return {
+      'app': 'Pesa Planner',
+      'period': {
+        'type': period.name,
+        'label': labelFor(period, range),
+        'from': _date(range.start),
+        'to':
+            _date(DateTime(range.end.year, range.end.month, range.end.day - 1)),
+      },
+      'locale': 'en-KE',
+      'currency': 'KES',
+      'totals': totals(current),
+      'previousTotals': totals(previous),
+      'categories': named(current.byCategory.entries),
+      'topPayees': named(current.topPayees),
+      'transactions': _transactions(rows),
+      'insights': const <Map<String, dynamic>>[],
+    };
+  }
+
+  static String _date(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
+  // Deliberately minimal: no transaction codes, balances, raw SMS text or
+  // notes. The counterparty is already phone-stripped by the M-Pesa parser.
+  static List<Map<String, dynamic>> _transactions(List<TxRow> rows) {
+    final largest = [...rows]..sort((a, b) => b.amount.compareTo(a.amount));
+    final kept = largest.take(maxTransactions).toList()
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return [
+      for (final r in kept)
+        {
+          'date': _date(r.timestamp),
+          'type': r.type,
+          'amount': r.amount,
+          'fee': r.fee,
+          'counterparty': r.counterparty,
+          'category': r.category,
+          'bucket': r.bucket,
+        },
+    ];
+  }
+
   static Map<String, dynamic> build({
     required DateTime now,
     required List<TxRow> rows,
@@ -131,8 +197,7 @@ class InsightAiPayload {
             r.timestamp
                 .isAfter(start.subtract(const Duration(milliseconds: 1))) &&
             r.timestamp.isBefore(end))
-        .toList()
-      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+        .toList();
 
     double total(bool Function(TxRow r) test) =>
         month.where(test).fold(0.0, (sum, r) => sum + r.amount);
@@ -149,22 +214,7 @@ class InsightAiPayload {
         'fees': totalFees(),
         'transactions': month.length,
       },
-      // Deliberately minimal: no transaction codes, balances, raw SMS text or
-      // notes. The counterparty is already phone-stripped by the M-Pesa parser.
-      'transactions': [
-        for (final r in month)
-          {
-            'date':
-                '${r.timestamp.year}-${r.timestamp.month.toString().padLeft(2, '0')}-'
-                    '${r.timestamp.day.toString().padLeft(2, '0')}',
-            'type': r.type,
-            'amount': r.amount,
-            'fee': r.fee,
-            'counterparty': r.counterparty,
-            'category': r.category,
-            'bucket': r.bucket,
-          },
-      ],
+      'transactions': _transactions(month),
       'insights': [
         for (final i in insights)
           {

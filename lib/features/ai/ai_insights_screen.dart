@@ -17,6 +17,7 @@ import 'insight_engine.dart';
 import 'insight_models.dart';
 import 'insight_prefs.dart';
 import 'insight_preview_dialog.dart';
+import 'period_summary_card.dart';
 import '../../core/network_policy.dart';
 
 /// AI Insights: local insights first, optional AI wording.
@@ -239,6 +240,20 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
   }
 
   // --------------------------------------------------------------- AI request
+
+  Future<({String endpoint, String secret})?> _authorizeAi() async {
+    final s = AppStrings.of(context);
+    if (!_optIn) {
+      await _enableAi();
+      if (!mounted || !_optIn) return null;
+    }
+    final secret = _secret.trim();
+    if (secret.isEmpty) {
+      _snack(s.t('aiInsights.noSecret'));
+      return null;
+    }
+    return (endpoint: _endpoint, secret: secret);
+  }
 
   Future<void> _askAi() async {
     final s = AppStrings.of(context);
@@ -474,6 +489,17 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
     final s = AppStrings.of(context);
     final children = <Widget>[
       _statusCard(context, cs),
+      if (_result != null) ...[
+        const SizedBox(height: 12),
+        PeriodSummaryCard(
+          db: _db,
+          now: _now,
+          client: _client,
+          revision: _result,
+          authorize: _authorizeAi,
+        ),
+        const SizedBox(height: 12),
+      ],
       if (_error != null) ...[
         const SizedBox(height: 12),
         _errorCard(context, cs),

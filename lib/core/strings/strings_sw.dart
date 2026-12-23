@@ -468,13 +468,7 @@ const swahiliStrings = <String, String>{
   'aiInsights.refreshTooltip': 'Harakisha agizo',
   'aiInsights.enableTitle': 'Weka agizo za AI?',
   'aiInsights.enableBody':
-      'Agizo za AI kwanza huhesabu kila kitu kwenye kifaa hiki. Ukiuliza '
-          'maneno ya AI, app hii kutuma jumla ya mwezi huo na tarehe, aina, '
-          'kiasi, ada, mpelezo, kundi na safu ya kila mishapoko kwenye proxy '
-          'ya AI yako.\n\nHaitumii msimamo ya mishapoko, salio, SMS ya ndiemi '
-          'au maelezo yako. Mwezi mwingine hauitumiwi. Proxy ina otomatiki na '
-          'siri ya x-ai-key iliyohifadhiwa kwenye kifaa hiki.\n\nUnaweza kuzima '
-          'AI wakati wowote; agizo za kifaa hazikacoderwa bila mtandao.',
+      'Maarifa huhesabiwa kwanza kwenye kifaa hiki. Ukiomba maneno au muhtasari wa AI, programu hutuma kwa proxy yako, nayo hupeleka kwa mtoa huduma wa AI, jumla na tarehe, aina, kiasi, ada, mlipwaji, kategoria na kapu la kila muamala wa mwezi huu au kipindi ulichochagua. Muhtasari wa kipindi pia una jumla za kipindi kilichotangulia.\n\nHaitumi misimbo ya miamala, salio, maandishi ghafi ya SMS wala maelezo yako. Proxy huthibitishwa kwa siri ya x-ai-key iliyohifadhiwa kwenye kifaa hiki.\n\nUnaweza kuzima AI wakati wowote; maarifa ya kifaa yanaendelea bila mtandao.',
   'aiInsights.cancel': 'Ghairi',
   'aiInsights.enableAction': 'Weka agizo za AI',
   'aiInsights.enabledSnack':
@@ -488,10 +482,7 @@ const swahiliStrings = <String, String>{
   'aiInsights.statusOn': 'Agizo za kwanza · maneno ya AI yafikirie',
   'aiInsights.statusOff': 'Agizo za kwanza · maneno ya AI haifikiri',
   'aiInsights.statusOnBody':
-      'Kila kitu hapa hupimwa kwenye kifaa hiki. Ukiuliza maneno ya AI, '
-          'jumla ya mwezi huo na tarehe, aina, kiasi, ada, mpelezo, kundi na '
-          'safu ya kila mishapoko zitagoma proxy ya AI yako — tu baada ya '
-          'kuangalia na idhinishi ombi sahihi.',
+      'Kila kitu hapa huhesabiwa kwenye kifaa hiki. Ukiomba maneno au muhtasari wa AI, jumla na miamala ya mwezi au kipindi hicho (tarehe, aina, kiasi, ada, mlipwaji, kategoria na kapu) huenda kwa proxy na mtoa huduma wako wa AI, baada tu ya kukagua na kuidhinisha ombi kamili.',
   'aiInsights.statusOffBody':
       'Kila kitu hapa hupimwa kwenye kifaa hiki. Maneno ya AI ni ya '
           'kuchukua: hakuna kitu kinachotumwa kwa proxy mpaka uzime na '
@@ -889,9 +880,8 @@ const swahiliStrings = <String, String>{
   'privacy.catBody': 'Hutuma majina ya walipwaji tu (bila kiasi wala namba za '
       'simu) kwa anwani ya proxy uliyochagua ili kupendekeza kundi.',
   'privacy.insightsTitle': 'Maneno ya AI kwa maarifa',
-  'privacy.insightsBody': 'Baada ya kukubali na kukagua muhtasari, hutuma '
-      'miamala ya mwezi huu (tarehe, aina, kiasi, ada, mlipwaji, kundi) kwa '
-      'proxy yako. Hakuna kinachotumwa hadi ubonyeze Tuma.',
+  'privacy.insightsBody':
+      'Baada ya kukubali na kukagua muhtasari, hutuma jumla na miamala ya mwezi huu au kipindi ulichochagua (tarehe, aina, kiasi, ada, mlipwaji, kategoria) kwa proxy yako, inayoipeleka kwa mtoa huduma wa AI. Hakuna kinachotumwa hadi ubonyeze Tuma.',
   'privacy.nseTitle': 'Data ya soko la NSE',
   'privacy.nseBody': 'Hupakua bei za hisa kutoka anwani ya feed hapa chini. '
       'Ombi halina data binafsi, ila anwani ya mtandao wako na ufunguo wa '
@@ -1283,11 +1273,37 @@ const swahiliStrings = <String, String>{
   'aiInsights.nothingSent':
       'Hakuna kilichotumwa. Data yako inabaki kwenye kifaa hiki.',
   'aiInsights.sentTitle': 'Kinachotumwa na ombi hili',
+  'periodSummary.title':
+      'Muhtasari wa kipindi',
+  'periodSummary.empty':
+      'Hakuna miamala katika kipindi hiki. Tumia mishale kuona kipindi cha awali.',
+  'periodSummary.totals':
+      'Mapato {income}, matumizi {spent}, ada {fees} katika miamala {count}.',
+  'periodSummary.saved':
+      'Umebakiza {amount} baada ya matumizi na ada.',
+  'periodSummary.short':
+      'Matumizi na ada yalizidi mapato kwa {amount}.',
+  'periodSummary.topCategory':
+      'Kategoria kubwa zaidi: {category}, {amount} ({share}% ya matumizi).',
+  'periodSummary.topPayee':
+      'Matumizi makubwa zaidi kwa {payee}: {amount}.',
+  'periodSummary.versus':
+      'Matumizi {change} ikilinganishwa na kipindi kilichotangulia ({amount}).',
+  'periodSummary.ask':
+      'Pata muhtasari wa AI',
+  'periodSummary.aiLabel':
+      'Muhtasari ulioandikwa na AI, si ushauri wa fedha',
+  'periodSummary.period':
+      'Kipindi',
+  'periodSummary.sent1':
+      'Jumla, kategoria kuu na walipwaji wakuu wa kipindi hiki, pamoja na jumla za kipindi kilichotangulia.',
+  'periodSummary.never2':
+      'Miamala ya nje ya kipindi hiki.',
   'aiInsights.sentBody':
-      'Jumla za mwezi huu na kila muamala: tarehe, aina, kiasi, ada, mlipwaji, kategoria na kapu.',
+      'Jumla na miamala (tarehe, aina, kiasi, ada, mlipwaji, kategoria, kapu) ya mwezi huu au kipindi unachochagua, isiyozidi 80 mikubwa zaidi. Muhtasari wa kipindi unaongeza jumla za kipindi kilichotangulia.',
   'aiInsights.neverTitle': 'Hakitumwi kamwe',
   'aiInsights.neverBody':
-      'Misimbo ya miamala, salio, maandishi ghafi ya SMS, maelezo yako, wala mwezi mwingine.',
+      'Misimbo ya miamala, salio, maandishi ghafi ya SMS, maelezo yako, wala miamala ya vipindi vingine.',
   'aiInsights.previewFirst':
       'Daima unaona ombi kamili kwanza na lazima ubonyeze Tuma kwa AI. Unaweza kuzima wakati wowote.',
   'aiInsights.aiErrorNext':
@@ -1320,7 +1336,7 @@ const swahiliStrings = <String, String>{
   'aiInsights.preview.sent1':
       'Jumla za mwezi huu: mapato, matumizi, ada na idadi ya miamala.',
   'aiInsights.preview.sent2':
-      'Kila muamala wa mwezi: tarehe, aina, kiasi, ada, mlipwaji, kategoria na kapu.',
+      'Kila muamala ulioorodheshwa: tarehe, aina, kiasi, ada, mlipwaji, kategoria na kapu. Isiyozidi 80 mikubwa zaidi.',
   'aiInsights.preview.never1':
       'Misimbo ya miamala, salio, maandishi ghafi ya SMS na maelezo yako.',
   'aiInsights.preview.never2': 'Mwezi wowote tofauti na wa sasa.',

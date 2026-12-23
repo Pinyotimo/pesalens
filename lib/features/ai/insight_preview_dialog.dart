@@ -30,6 +30,7 @@ class InsightPreviewDialog extends StatelessWidget {
     final income = totals['income'];
     final expenses = totals['expenses'];
     final fees = totals['fees'];
+    final period = payload['period'] as Map?;
 
     return AlertDialog(
       insetPadding: const EdgeInsets.all(20),
@@ -54,7 +55,9 @@ class InsightPreviewDialog extends StatelessWidget {
               Icons.arrow_forward_rounded,
             ),
             _Bullet(
-              s.t('aiInsights.preview.sent1'),
+              s.t(period == null
+                  ? 'aiInsights.preview.sent1'
+                  : 'periodSummary.sent1'),
               positive: true,
             ),
             _Bullet(
@@ -72,15 +75,20 @@ class InsightPreviewDialog extends StatelessWidget {
               positive: false,
             ),
             _Bullet(
-              s.t('aiInsights.preview.never2'),
+              s.t(period == null
+                  ? 'aiInsights.preview.never2'
+                  : 'periodSummary.never2'),
               positive: false,
             ),
             const SizedBox(height: 14),
             _MetaRow(
                 label: s.t('aiInsights.preview.endpoint'), value: endpoint),
             _MetaRow(
-                label: s.t('aiInsights.preview.month'),
-                value: '${payload['month'] ?? '-'} (en-KE, KES)'),
+                label: s.t(period == null
+                    ? 'aiInsights.preview.month'
+                    : 'periodSummary.period'),
+                value:
+                    '${period?['label'] ?? payload['month'] ?? '-'} (en-KE, KES)'),
             _MetaRow(
                 label: s.t('aiInsights.preview.transactions'), value: '$count'),
             _MetaRow(
