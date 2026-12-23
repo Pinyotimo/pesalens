@@ -7,7 +7,7 @@ Offline-first M-Pesa and bank expense tracker for Android, built with Flutter an
 ## Features
 
 ### Getting data in
-- **M-Pesa SMS import** (received, sent, paybill, till, withdraw, deposit, airtime and Fuliza), with duplicate protection on the M-Pesa transaction code.
+- **M-Pesa SMS import** (received, sent, paybill, till, withdraw, deposit, airtime and Fuliza), with duplicate protection on the M-Pesa transaction code. Only messages from the `MPESA` sender are imported (and banks by their exact sender name), so a copied or fake confirmation sent from a phone number is ignored.
 - **Bank SMS** for EQUITYBANK, KCB, COOPBANK, NCBA, Stanbic, ABSA, Family Bank, Standard Chartered, DTB and I&M (the newer senders use the same generic debit/credit parser and have not been checked against real messages), stored with a `source` so bank and M-Pesa activity can be told apart. Transfers between them are neither income nor spending.
 - **Unparsed messages** are stored, not dropped, so parser gaps stay visible; the permissions screen lists them, supports manual inbox re-import, and has a **Report this message** action that masks names, phone numbers and account numbers (you review the text before sharing it).
 - **Statement import (CSV)**: pick a statement CSV with receipt no., completion time, details, status, paid in, withdrawn and balance. Non-completed rows are skipped, rows are deduplicated on receipt number, the existing categoriser is reused, unparseable rows go to the unparsed table, and the result shows scanned/added/duplicates/not completed/not recognised counts. **CSV only — PDF statements are not supported yet.**

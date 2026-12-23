@@ -50,26 +50,35 @@ class BankParser {
     caseSensitive: false,
   );
 
+  /// Known sender names, upper-cased with punctuation and spaces removed.
+  /// Matched exactly: a "contains" test would also trust names that merely
+  /// include a bank's initials.
+  static const _senders = {
+    'EQUITYBANK': 'equity',
+    'KCB': 'kcb',
+    'KCBBANK': 'kcb',
+    'KCBMPESA': 'kcb',
+    'COOPBANK': 'coop',
+    'NCBA': 'ncba',
+    'NCBABANK': 'ncba',
+    'NCBALOOP': 'ncba',
+    'STANBIC': 'stanbic',
+    'STANBICBANK': 'stanbic',
+    'ABSA': 'absa',
+    'ABSABANK': 'absa',
+    'FAMILYBANK': 'family',
+    'STANCHART': 'stanchart',
+    'STANDARDCHARTERED': 'stanchart',
+    'DTB': 'dtb',
+    'DTBBANK': 'dtb',
+    'DTBKENYA': 'dtb',
+    'IM': 'imbank',
+    'IMBANK': 'imbank',
+  };
+
   /// Maps a sender id to a short source key, or null when it is not a bank.
-  static String? sourceFor(String? address) {
-    final a =
-        (address ?? '').toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
-    if (a.contains('EQUITYBANK')) return 'equity';
-    if (a.contains('KCB')) return 'kcb';
-    if (a.contains('COOPBANK')) return 'coop';
-    if (a.contains('NCBA')) return 'ncba';
-    if (a.contains('STANBIC')) return 'stanbic';
-    if (a.contains('ABSA')) return 'absa';
-    if (a.contains('FAMILYBANK')) return 'family';
-    if (a.contains('STANCHART') || a.contains('STANDARDCHARTERED')) {
-      return 'stanchart';
-    }
-    // Short ids are matched exactly: "DTB" or "IM" inside another word is
-    // far more likely to be something else.
-    if (a == 'DTB' || a == 'DTBBANK' || a == 'DTBKENYA') return 'dtb';
-    if (a == 'IM' || a == 'IMBANK') return 'imbank';
-    return null;
-  }
+  static String? sourceFor(String? address) => _senders[
+      (address ?? '').toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '')];
 
   /// Returns null when the message is not a recognised bank transaction.
   static MpesaTransaction? parse(String sender, String sms) {

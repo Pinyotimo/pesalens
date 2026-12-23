@@ -12,9 +12,9 @@ void main() {
       expect(BankParser.sourceFor(null), isNull);
     });
 
-    test('matches loosely, like the importer does', () {
-      expect(BankParser.sourceFor('EQUITYBANKER'), 'equity');
-      expect(BankParser.sourceFor('NOTAKCB'), 'kcb');
+    test('does not trust names that only contain a bank name', () {
+      expect(BankParser.sourceFor('EQUITYBANKER'), isNull);
+      expect(BankParser.sourceFor('NOTAKCB'), isNull);
     });
   });
 

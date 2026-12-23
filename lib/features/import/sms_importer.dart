@@ -24,16 +24,11 @@ class SmsImporter {
   final AppDb db;
   SmsImporter(this.db);
 
-  static final _codeStart =
-      RegExp(r'^\s*[A-Z0-9]{10}\s+confirmed', caseSensitive: false);
-
-  /// Sender ids vary ("MPESA", "M-PESA", "MPESA "), so match loosely and
-  /// also accept anything whose body starts like an M-Pesa confirmation.
-  static bool _isMpesa(String? address, String body) {
-    final a =
-        (address ?? '').toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
-    return a.contains('MPESA') || _codeStart.hasMatch(body);
-  }
+  /// Only the M-Pesa sender itself is trusted. What a message says proves
+  /// nothing: anyone can text a copy of a confirmation from their own number.
+  static bool isTrustedMpesaSender(String? address) =>
+      (address ?? '').toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '') ==
+      'MPESA';
 
   /// Silent import for app start/resume: never prompts. Returns null when
   /// SMS permission has not been granted (or on any read failure).
@@ -63,7 +58,7 @@ class SmsImporter {
       final b = s.body;
       if (b == null || b.trim().isEmpty) return false;
       // Bank senders arrive in the same inbox as M-Pesa.
-      return BankParser.sourceFor(s.address) != null || _isMpesa(s.address, b);
+      return BankParser.sourceFor(s.address) != null || isTrustedMpesaSender(s.address);
     }).toList()
       ..sort((a, b) =>
           (a.date ?? DateTime(2000)).compareTo(b.date ?? DateTime(2000)));
