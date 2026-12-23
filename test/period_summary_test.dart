@@ -100,12 +100,23 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the card fits a narrow phone', (tester) async {
+  testWidgets('the preview opens on a narrow phone', (tester) async {
+    final errors = <String>[];
+    final original = FlutterError.onError;
+    FlutterError.onError = (d) => errors.add(d.toString());
     final client = MockClient((_) async => http.Response('{}', 500));
     final db = await _db();
     addTearDown(db.close);
     await _pump(tester, db, client, size: const Size(360, 800));
-    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('Get AI summary'));
+    await tester.pumpAndSettle();
+    errors.clear();
+    await tester.tap(find.text('Get AI summary'));
+    await tester.pumpAndSettle();
+    final opened = find.text('Send to AI').evaluate().length;
+    FlutterError.onError = original;
+    expect(errors.map((e) => e.substring(0, e.length.clamp(0, 900))), isEmpty);
+    expect(opened, 1);
     await tester.pumpWidget(const SizedBox());
   });
 }

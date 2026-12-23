@@ -590,6 +590,10 @@ export function createAiRouter({
   };
 
   const handleInsights = async (req, res) => {
+    // Status and timing only; request contents are never logged.
+    const started = Date.now();
+    log.info?.('insights: request received');
+    res.on('finish', () => log.info?.(`insights: ${res.statusCode} in ${Date.now() - started} ms`));
     if (!guard(req, res)) return;
 
     try {

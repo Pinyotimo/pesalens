@@ -91,8 +91,9 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
     super.dispose();
   }
 
+  // Runs from initState, so it must not touch inherited widgets (the language
+  // scope) before its first await.
   Future<void> _bootstrap() async {
-    final s = AppStrings.of(context);
     try {
       _store = await InsightStore.open();
       final prefs = await SharedPreferences.getInstance();
@@ -108,6 +109,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
       await _load();
     } catch (e) {
       if (!mounted) return;
+      final s = AppStrings.of(context);
       setState(() {
         _ready = true;
         _loading = false;
