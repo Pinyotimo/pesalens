@@ -133,6 +133,7 @@ const swahiliStrings = <String, String>{
   'home.goodNight': 'Usiku njema',
   'home.welcome': 'Karibu kwa Pesa Planner',
   'home.welcomeBack': 'Karibu tena, {name}',
+  'home.sinceMonthStart': '{change} mwezi huu',
   'home.balance': 'Balance ya M-Pesa',
   'home.asOf': 'kama wa {date}',
   'home.setupTitle': 'Tuweze kupakua',
@@ -201,6 +202,9 @@ const swahiliStrings = <String, String>{
   'settings.dark': 'Giza',
   'settings.colourTheme': 'Mandhari ya rangi',
   'settings.themeHint': 'Chagua palette inayotumika kwenye app yote.',
+  'settings.colourBlind': 'Rangi salama kwa wasioona rangi',
+  'settings.colourBlindHint':
+      'Onyesha faida kwa bluu na hasara kwa rangi ya chungwa badala ya kijani na nyekundu.',
   'settings.dynamicColour': 'Rangi za dynamic za Material You',
   'settings.dynamicHint':
       'Fuata wallpaper yako na accent ya mfumo wa Android 12+',
@@ -1176,9 +1180,44 @@ const swahiliStrings = <String, String>{
   'chart.donutSummaryEmpty': 'Hakuna matumizi kwa kipindi hiki.',
 
   // Time-range chips in the chart selector.
+  'analysis.tabCharts': 'Chati',
+  'analysis.tabInsights': 'Maarifa',
+  'chart.netSavings': 'Akiba halisi',
+  'chart.priceSubtitle':
+      'Bei ya kila siku, hurekodiwa unaposasisha taarifa za soko',
+  'chart.priceEmpty':
+      'Hakuna historia ya bei bado. Hujengwa kila unaposasisha taarifa za soko la NSE.',
+  'chart.priceOneDay':
+      'Siku moja tu imerekodiwa. Sasisha tena siku nyingine ili kuona mwelekeo.',
+  'chart.candle': 'Mabadiliko ya salio kwa mwezi',
+  'chart.candleSubtitle':
+      'Pochi ya M-Pesa: mwanzo, juu, chini na mwisho. Tupu limepanda, lililojaa limeshuka.',
+  'chart.candleEmpty': 'Hakuna salio lililorekodiwa bado.',
+  'chart.open': 'Mwanzo',
+  'chart.close': 'Mwisho',
+  'chart.high': 'Juu',
+  'chart.low': 'Chini',
+  'chart.waterfall': 'Mtiririko wa pesa',
+  'chart.waterfallSubtitle': 'Mapato, ukitoa matumizi na ada, yanabaki akiba',
+  'chart.savings': 'Akiba',
+  'chart.shortfall': 'Upungufu',
+  'chart.heatmap': 'Matumizi ya kila siku',
+  'chart.heatmapHint':
+      'Siku zenye rangi nzito zilikuwa na matumizi zaidi. Gusa siku.',
+  'chart.heatmapDay': '{date}: {amount}',
+  'chart.heatmapTotal': 'Jumla ya mwezi: {amount}',
+  'chart.budgetPace': 'Maendeleo ya bajeti',
+  'chart.budgetPaceSubtitle': 'Mwezi huu. Alama inaonyesha siku ya leo.',
+  'chart.budgetEmpty': 'Weka bajeti ya kundi ili kufuatilia hapa.',
+  'chart.budgetOver': 'Umezidi kwa {amount}',
+  'chart.budgetLeft': '{amount} imebaki',
+  'chart.loadError': 'Imeshindwa kupakia chati.',
+  'chart.priceTitle': 'Bei ya hisa za NSE',
   'range.week': 'Wiki',
   'range.threeMonths': 'Miezi 3',
   'range.year': 'Mwaka',
+  'range.month': 'Mwezi',
+  'range.all': 'Zote',
   'range.custom': 'Kipihimo',
   'range.startDate': 'Tarehe ya kuanza',
   'range.endDate': 'Tarehe ya kumaliza',

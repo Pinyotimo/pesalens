@@ -5,12 +5,14 @@ import '../../core/categories.dart';
 import '../../core/format.dart';
 import '../../core/localization.dart';
 import '../../core/profile.dart';
+import '../../core/styling.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
 import '../../core/security/app_lock_controller.dart';
 import '../shell/guidance.dart';
 import '../charts/analysis_screen.dart';
+import '../charts/chart_data.dart';
 import '../more/sms_permissions_screen.dart';
 import '../notifications/notifications_settings_screen.dart';
 import 'data_health.dart';
@@ -47,7 +49,11 @@ class _HomeData {
       this.billsDue,
       this.themePicked,
       this.checklistDismissed,
-      this.health);
+      this.health,
+      {this.balanceDelta});
+
+  /// Percent change in the wallet balance since the month began.
+  final double? balanceDelta;
 }
 
 /// A deterministic, on-device summary of the current month. No network or LLM
@@ -170,7 +176,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  Color get _onHero => Theme.of(context).colorScheme.onPrimary;
+  Color get _onHero => AppColors.onHero(context);
   bool _checklistHidden = false;
 
   late Future<_HomeData> _future = _load();
@@ -205,7 +211,19 @@ class _HomeScreenState extends State<HomeScreen> {
     final history =
         await db.between(now.subtract(const Duration(days: 400)), now);
     final bills = billsDueSoon(detectRecurring(history, now: now), now);
+    // Change since the last M-Pesa balance before this month. Skipped when the
+    // headline balance is from elsewhere (a bank SMS) or nothing moved yet.
+    double? balanceDelta;
+    final wallet = walletRows(history);
+    if (bal != null && wallet.isNotEmpty && wallet.last.timestamp == bal.at) {
+      final before = wallet.where((t) => t.timestamp.isBefore(r.start));
+      final opening = before.isEmpty ? 0.0 : before.last.balance!;
+      if (opening > 0 && !bal.at.isBefore(r.start)) {
+        balanceDelta = (bal.balance - opening) / opening * 100;
+      }
+    }
     return _HomeData(
+        balanceDelta: balanceDelta,
         bal,
         hist,
         summarize(month),
@@ -488,7 +506,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   Text(ksh(p.amount),
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                      style: TextStyle(
+                          fontFamily: AppColors.numberFont(context),
+                          fontWeight: FontWeight.w600)),
                 ]),
               ),
           ],
@@ -564,7 +584,7 @@ class _HomeScreenState extends State<HomeScreen> {
           FilledButton.icon(
             style: FilledButton.styleFrom(
                 backgroundColor: _onHero,
-                foregroundColor: Theme.of(context).colorScheme.primary),
+                foregroundColor: AppColors.heroAction(context)),
             onPressed: _import,
             icon: const Icon(Icons.sms_rounded),
             label: Text(s.t('home.import')),
@@ -609,10 +629,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: AnimatedMoney(
                     value: bal.balance,
                     style: const TextStyle(
-                        fontSize: 40,
+                        fontSize: 46,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -1)),
               ),
+              if (d.balanceDelta != null) _DeltaChip(d.balanceDelta!),
             ]),
           ),
           SizedBox(
@@ -648,7 +669,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ],
                       ),
-                      duration: const Duration(milliseconds: 900),
+                      duration: AppMotion.duration(context, AppMotion.slow),
                       curve: Curves.easeOutCubic,
                     ),
                   ),
@@ -952,6 +973,38 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
+/// How the balance moved this month. It sits on the plain surface colour so
+/// green and red stay readable over any hero gradient.
+class _DeltaChip extends StatelessWidget {
+  const _DeltaChip(this.percent);
+
+  final double percent;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final color = percent.abs() < 0.05
+        ? cs.onSurfaceVariant
+        : percent > 0
+            ? AppColors.income(context)
+            : AppColors.expense(context);
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: cs.surface,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        AppStrings.of(context)
+            .f('home.sinceMonthStart', {'change': percentChange(percent)}),
+        style: TextStyle(
+            fontSize: 12.5, fontWeight: FontWeight.w700, color: color),
+      ),
+    );
+  }
+}
+
 class _HeroPill extends StatelessWidget {
   const _HeroPill(this.label, this.value, this.flex);
 
@@ -961,7 +1014,7 @@ class _HeroPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onHero = Theme.of(context).colorScheme.onPrimary;
+    final onHero = AppColors.onHero(context);
     final content = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
@@ -985,6 +1038,7 @@ class _HeroPill extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
+              fontFamily: AppColors.numberFont(context),
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
               color: onHero,

@@ -113,6 +113,24 @@ void main() {
     expect(find.text('Local'), findsOneWidget);
   });
 
+  testWidgets('delta chip compares the balance with the start of the month',
+      (tester) async {
+    final now = DateTime.now();
+    await _tx(db, 'P1', TxType.sent, 100,
+        at: DateTime(now.year, now.month).subtract(const Duration(days: 2)),
+        counterparty: 'A',
+        balance: 1000);
+    await _tx(db, 'C1', TxType.received, 100,
+        at: now.subtract(const Duration(minutes: 1)),
+        counterparty: 'B',
+        category: 'Income',
+        balance: 1100);
+
+    await _pumpHome(tester, db, profile);
+
+    expect(find.text('▲ 10.0% this month'), findsOneWidget);
+  });
+
   testWidgets('hero reports an over-budget month from the local insight',
       (tester) async {
     final now = DateTime.now();

@@ -222,8 +222,10 @@ class _FeesScreenState extends State<FeesScreen> {
             Text(
                 '${ksh(value)}  '
                 '${(total == 0 ? 0 : value / total * 100).toStringAsFixed(0)}%',
-                style: const TextStyle(
-                    fontSize: 12.5, fontWeight: FontWeight.w700)),
+                style: TextStyle(
+                    fontFamily: AppColors.numberFont(context),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700)),
           ]),
           const SizedBox(height: 6),
           AnimatedBar(

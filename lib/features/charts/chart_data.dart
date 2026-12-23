@@ -271,6 +271,11 @@ ChartData buildChartData({
   );
 }
 
+/// Rows carrying an M-Pesa wallet balance, oldest first.
+List<TxRow> walletRows(Iterable<TxRow> rows) =>
+    rows.where((t) => t.balance != null && t.source != 'bank').toList()
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+
 /// Convenience wrapper around the database used by the reports screen.
 class ChartRepository {
   const ChartRepository({required this.db, this.budgets = const {}});
@@ -342,13 +347,16 @@ class WealthRepository {
 
     final rows = await db.between(
         window.start, window.end.subtract(const Duration(milliseconds: 1)));
+    final byDay = <DateTime, double>{};
+    for (final t in walletRows(rows)) {
+      final at = t.timestamp;
+      byDay[DateTime(at.year, at.month, at.day)] = t.balance!;
+    }
     final history = <NetWorthPoint>[
-      for (final t
-          in rows.where((t) => t.balance != null).toList()
-            ..sort((a, b) => a.timestamp.compareTo(b.timestamp)))
+      for (final e in byDay.entries)
         NetWorthPoint(
-          label: DateFormat('d MMM').format(t.timestamp),
-          wallet: t.balance!,
+          label: DateFormat('d MMM').format(e.key),
+          wallet: e.value,
           assets: assetValue + portfolio,
           liabilities: liabilityValue,
         ),
@@ -459,6 +467,7 @@ List<_Segment> _segments(ChartRangeWindow window) {
 
   bool daily() =>
       window.kind == ChartRange.week ||
+      window.kind == ChartRange.month ||
       (window.kind == ChartRange.custom && window.dayCount <= 92);
 
   if (daily()) {
@@ -486,6 +495,12 @@ List<_Segment> _segments(ChartRangeWindow window) {
 String _labelFor(_Segment segment, ChartRangeWindow window) {
   if (window.kind == ChartRange.week) {
     return DateFormat('EEE').format(segment.start);
+  }
+  if (window.kind == ChartRange.month) {
+    return DateFormat('d').format(segment.start);
+  }
+  if (window.kind == ChartRange.all) {
+    return DateFormat('MMM yy').format(segment.start);
   }
   if (window.kind == ChartRange.custom && window.dayCount <= 92) {
     return DateFormat('d MMM').format(segment.start);

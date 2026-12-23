@@ -67,10 +67,10 @@ void main() {
         ));
         await tester.pumpAndSettle();
 
-        expect(find.textContaining('+1000 (+50.0%)'), findsOneWidget);
-        expect(find.textContaining('\u2212200 (\u221220.0%)'), findsOneWidget);
-        expect(find.byIcon(Icons.arrow_upward_rounded), findsWidgets);
-        expect(find.byIcon(Icons.arrow_downward_rounded), findsWidgets);
+        expect(find.textContaining('+1,000 (▲ 50.0%)'), findsOneWidget);
+        expect(find.textContaining('\u2212200 (\u25BC 20.0%)'), findsOneWidget);
+        expect(find.textContaining('▲'), findsWidgets);
+        expect(find.textContaining('▼'), findsWidgets);
         expect(
             find.byWidgetPredicate((w) =>
                 w is Semantics &&

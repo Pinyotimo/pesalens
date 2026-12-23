@@ -168,6 +168,13 @@ class SettingsScreen extends StatelessWidget {
                       const SizedBox(height: 4),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
+                        value: controller.colorBlindSafe,
+                        onChanged: (v) => controller.setColorBlindSafe(v),
+                        title: Text(s.t('settings.colourBlind')),
+                        subtitle: Text(s.t('settings.colourBlindHint')),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
                         value: controller.useDynamicColor,
                         onChanged: (v) => controller.setUseDynamicColor(v),
                         title: Text(s.t('settings.dynamicColour')),

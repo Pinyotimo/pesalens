@@ -9,6 +9,7 @@ import '../../core/styling.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
+import '../charts/sparkline.dart';
 
 const _assetKinds = <String, IconData>{
   'Cash': Icons.payments_rounded,
@@ -48,23 +49,12 @@ String _kindLabel(String kind, AppStrings s) => switch (kind) {
       _ => kind,
     };
 
-Color _colorFor(String kind) {
-  final i = _kindOrder.indexOf(kind);
-  return AppColors
-      .chart[(i < 0 ? _kindOrder.length : i) % AppColors.chart.length];
-}
-
-final _kindOrder = [
-  ..._assetKinds.keys,
-  ..._liabilityKinds.keys,
-  'M-Pesa wallet'
-];
-
 class _AssetsData {
   final List<Asset> items;
   final ({double balance, DateTime at})? wallet;
   final List<HoldingValue> holdings;
-  _AssetsData(this.items, this.wallet, this.holdings);
+  _AssetsData(this.items, this.wallet, this.holdings, this.prices);
+  final Map<String, List<({DateTime day, double price})>> prices;
 }
 
 class AssetsScreen extends StatefulWidget {
@@ -82,6 +72,7 @@ class _AssetsScreenState extends State<AssetsScreen> {
         await widget.db.assetList(),
         await widget.db.latestBalance(),
         await widget.db.holdingsWithPrices(),
+        await widget.db.priceHistory(),
       );
 
   void _reload() => setState(() {
@@ -173,7 +164,7 @@ class _AssetsScreenState extends State<AssetsScreen> {
     _reload();
   }
 
-  String _money(double v) => v.toStringAsFixed(0);
+  String _money(double v) => money(v);
 
   String _shares(double v) =>
       v == v.toInt() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
@@ -272,14 +263,28 @@ class _AssetsScreenState extends State<AssetsScreen> {
                           ),
                         ]),
                         const SizedBox(height: 2),
-                        Text(
-                          s.f('assets.portfolioValue', {
-                            'value': _money(portfolioValue),
-                            'pl':
-                                '${portfolioPl >= 0 ? '+' : '−'}${_money(portfolioPl.abs())}',
-                          }),
-                          style: TextStyle(
-                              color: cs.primary, fontWeight: FontWeight.w600),
+                        Text.rich(
+                          TextSpan(children: [
+                            TextSpan(
+                              text: s.f('assets.portfolioValue', {
+                                'value': _money(portfolioValue),
+                                'pl':
+                                    '${portfolioPl >= 0 ? '+' : '−'}${_money(portfolioPl.abs())}',
+                              }),
+                              style: TextStyle(color: cs.primary),
+                            ),
+                            // Percent of what the holdings cost.
+                            if (portfolioValue > portfolioPl)
+                              TextSpan(
+                                text:
+                                    '  ${percentChange(portfolioPl / (portfolioValue - portfolioPl) * 100)}',
+                                style: TextStyle(
+                                    color: portfolioPl >= 0
+                                        ? AppColors.income(context)
+                                        : AppColors.expense(context)),
+                              ),
+                          ]),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 10),
                         for (final h in d.holdings) ...[
@@ -292,6 +297,15 @@ class _AssetsScreenState extends State<AssetsScreen> {
                                   }),
                                   style: const TextStyle(fontSize: 13)),
                             ),
+                            Sparkline(
+                              values: [
+                                for (final p in d.prices[h.symbol] ?? const [])
+                                  p.price
+                              ],
+                              color: AppColors.series(context, 0),
+                              width: 44,
+                            ),
+                            const SizedBox(width: 8),
                             Text(_money(h.value),
                                 style: const TextStyle(
                                     fontSize: 13, fontWeight: FontWeight.w600)),
@@ -307,8 +321,9 @@ class _AssetsScreenState extends State<AssetsScreen> {
                             gain: h.pl >= 0,
                             text: s.f('assets.costLine', {
                               'cost': _money(h.cost),
-                              'pl': '${h.pl >= 0 ? '+' : '−'}${_money(h.pl.abs())}'
-                                  ' (${h.gainPercent >= 0 ? '+' : '−'}${h.gainPercent.abs().toStringAsFixed(1)}%)',
+                              'pl':
+                                  '${h.pl >= 0 ? '+' : '−'}${_money(h.pl.abs())}'
+                                      ' (${percentChange(h.gainPercent)})',
                             }),
                             label: h.pl >= 0
                                 ? s.t('assets.gain')
@@ -358,7 +373,8 @@ class _AssetsScreenState extends State<AssetsScreen> {
                                               child: Container(
                                                 margin: const EdgeInsets.only(
                                                     right: 2),
-                                                color: _colorFor(e.key),
+                                                color: AppColors.series(
+                                                    context, kinds.indexOf(e)),
                                               ),
                                             ),
                                         ]),
@@ -375,7 +391,8 @@ class _AssetsScreenState extends State<AssetsScreen> {
                                     width: 10,
                                     height: 10,
                                     decoration: BoxDecoration(
-                                        color: _colorFor(e.key),
+                                        color: AppColors.series(
+                                            context, kinds.indexOf(e)),
                                         shape: BoxShape.circle)),
                                 const SizedBox(width: 6),
                                 Text(
@@ -451,7 +468,8 @@ class _AssetsScreenState extends State<AssetsScreen> {
     return SoftCard(
       onTap: onTap,
       child: Row(children: [
-        IconBadge(icon: icon, color: _colorFor(kind), size: 46),
+        IconBadge(
+            icon: icon, color: Theme.of(context).colorScheme.primary, size: 46),
         const SizedBox(width: 12),
         Expanded(
           child:
@@ -469,7 +487,10 @@ class _AssetsScreenState extends State<AssetsScreen> {
         ),
         const SizedBox(width: 8),
         Text('${negative ? '-' : ''}${ksh(value)}',
-            style: TextStyle(fontWeight: FontWeight.w800, color: color)),
+            style: TextStyle(
+                fontFamily: AppColors.numberFont(context),
+                fontWeight: FontWeight.w800,
+                color: color)),
         if (onDelete != null)
           PopupMenuButton<String>(
             onSelected: (v) => v == 'edit' ? onTap?.call() : onDelete(),
@@ -486,7 +507,7 @@ class _AssetsScreenState extends State<AssetsScreen> {
   }
 }
 
-/// Gain/loss line with an arrow and a text label, so direction never relies on
+/// Gain/loss line with an arrow in its text and a spoken label, so direction never relies on
 /// colour alone.
 class _GainLossLine extends StatelessWidget {
   const _GainLossLine(
@@ -498,15 +519,11 @@ class _GainLossLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color =
-        gain ? AppColors.income(context) : Theme.of(context).colorScheme.error;
+    final color = gain ? AppColors.income(context) : AppColors.expense(context);
     return Semantics(
-      label: '$label. $text',
+      label: '$label. ${withoutArrows(text)}',
       excludeSemantics: true,
       child: Row(children: [
-        Icon(gain ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
-            size: 14, color: color),
-        const SizedBox(width: 4),
         Expanded(
           child: Text(text,
               style: TextStyle(

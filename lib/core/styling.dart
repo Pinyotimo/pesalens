@@ -37,7 +37,7 @@ abstract final class AppRadius {
   static const double xxl = 28;
   static const double pillRadius = 999;
 
-  static BorderRadius get card => BorderRadius.circular(lg);
+  static BorderRadius get card => BorderRadius.circular(md);
   static BorderRadius get small => BorderRadius.circular(sm);
   static BorderRadius get pill => BorderRadius.circular(pillRadius);
 }
@@ -102,20 +102,32 @@ abstract final class AppText {
 
 /// Card surface, padding and border tokens.
 abstract final class AppCard {
-  static const double radius = AppRadius.lg;
+  static const double radius = AppRadius.md;
+
+  /// Light mode lifts cards with a soft shadow; dark mode outlines them.
+  static const double elevation = 2;
+  static const Color shadow = Color(0x1F000000);
   static const EdgeInsets padding = EdgeInsets.all(AppSpacing.lg);
 
   static Color background(ThemeData theme) =>
       theme.colorScheme.surfaceContainer;
 
-  static BorderSide border(ThemeData theme) => BorderSide(
-        color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
-      );
+  static BorderSide border(ThemeData theme) =>
+      theme.brightness == Brightness.dark
+          ? BorderSide(color: theme.colorScheme.outlineVariant)
+          : BorderSide.none;
 
   static BoxDecoration decoration(ThemeData theme) => BoxDecoration(
         color: background(theme),
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: border(theme).color),
+        border: theme.brightness == Brightness.dark
+            ? Border.fromBorderSide(border(theme))
+            : null,
+        boxShadow: theme.brightness == Brightness.dark
+            ? null
+            : const [
+                BoxShadow(color: shadow, blurRadius: 6, offset: Offset(0, 2)),
+              ],
       );
 }
 

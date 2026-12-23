@@ -374,7 +374,9 @@ class _InsightMeta extends StatelessWidget {
           const SizedBox(width: 4),
           Text(
             ksh(amount!),
-            style: text.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+            style: text.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+                fontFamily: AppColors.numberFont(context)),
           ),
         ],
         if (amount != null && date != null) const SizedBox(width: 12),

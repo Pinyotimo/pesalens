@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/theme.dart';
 import '../../core/categories.dart';
 import '../../core/format.dart';
 import '../../core/localization.dart';
@@ -97,7 +98,7 @@ class CategoryDrillView extends StatelessWidget {
     final s = AppStrings.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final color = categoryColor(drill.category);
+    final color = AppColors.series(context, 0);
     final labels = [
       for (final m in drill.months) s.monthName(m).substring(0, 3),
     ];
@@ -217,8 +218,9 @@ class CategoryDrillView extends StatelessWidget {
               ]),
               const SizedBox(height: AppSpacing.sm),
               Text(ksh(drill.currentSpend),
-                  style: AppText.of(theme, AppTextRole.headline)
-                      .copyWith(color: scheme.onSurface)),
+                  style: AppText.of(theme, AppTextRole.headline).copyWith(
+                      color: scheme.onSurface,
+                      fontFamily: AppColors.numberFont(context))),
               const SizedBox(height: AppSpacing.xs),
               Wrap(
                 spacing: AppSpacing.md,

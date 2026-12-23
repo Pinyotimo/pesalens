@@ -116,6 +116,17 @@ class NseTickers extends Table {
   Set<Column> get primaryKey => {symbol};
 }
 
+/// One closing price per symbol per day, recorded on each feed refresh so
+/// price charts have something to draw. The feed itself has no history.
+class NsePriceHistory extends Table {
+  TextColumn get symbol => text()();
+  DateTimeColumn get day => dateTime()();
+  RealColumn get price => real()();
+
+  @override
+  Set<Column> get primaryKey => {symbol, day};
+}
+
 /// A share holding. Market value is read from [NseTickers], so one price feed
 /// updates every holding.
 class StockHoldings extends Table {
@@ -174,6 +185,7 @@ class TagItem {
   Budgets,
   Assets,
   NseTickers,
+  NsePriceHistory,
   StockHoldings,
   DeletedTransactions,
   Tags,
@@ -187,7 +199,7 @@ class AppDb extends _$AppDb {
   AppDb.forTesting(QueryExecutor executor) : this(executor: executor);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -225,6 +237,9 @@ class AppDb extends _$AppDb {
           }
           if (from < 7) {
             await m.createTable(savingsGoals);
+          }
+          if (from < 8) {
+            await m.createTable(nsePriceHistory);
           }
         },
       );
@@ -358,6 +373,19 @@ class AppDb extends _$AppDb {
   Future<List<NseTicker>> tickers() =>
       (select(nseTickers)..orderBy([(t) => OrderingTerm.asc(t.symbol)])).get();
 
+  /// Daily prices per symbol, oldest first.
+  Future<Map<String, List<({DateTime day, double price})>>>
+      priceHistory() async {
+    final rows = await (select(nsePriceHistory)
+          ..orderBy([(p) => OrderingTerm.asc(p.day)]))
+        .get();
+    final out = <String, List<({DateTime day, double price})>>{};
+    for (final r in rows) {
+      (out[r.symbol] ??= []).add((day: r.day, price: r.price));
+    }
+    return out;
+  }
+
   Future<List<StockHolding>> holdings() =>
       (select(stockHoldings)..orderBy([(h) => OrderingTerm.asc(h.symbol)]))
           .get();
@@ -376,6 +404,13 @@ class AppDb extends _$AppDb {
           volume: Value(q.volume),
           dividendYield: Value(q.dividendYield),
           updatedAt: q.updatedAt,
+        ));
+        final at = q.updatedAt.toLocal();
+        await into(nsePriceHistory)
+            .insertOnConflictUpdate(NsePriceHistoryCompanion.insert(
+          symbol: q.symbol,
+          day: DateTime(at.year, at.month, at.day),
+          price: q.price,
         ));
       }
     });

@@ -83,7 +83,10 @@ class TxTile extends StatelessWidget {
         const SizedBox(width: 8),
         Text('${income ? '+' : '-'}${money(row.amount)}',
             style: TextStyle(
-                color: color, fontWeight: FontWeight.w800, fontSize: 15)),
+                fontFamily: AppColors.numberFont(context),
+                color: color,
+                fontWeight: FontWeight.w800,
+                fontSize: 15)),
       ]),
     );
 

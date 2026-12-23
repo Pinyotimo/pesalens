@@ -11,6 +11,8 @@ import '../../data/database.dart';
 import 'analysis_data.dart';
 import 'category_detail_screen.dart';
 import 'chart_card.dart';
+import 'charts_tab.dart';
+import 'sparkline.dart';
 
 /// Loads rows for the analysis window.
 class AnalysisRepository {
@@ -74,30 +76,47 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
-    return Scaffold(
-      appBar: AppBar(title: Text(s.t('analysis.title'))),
-      body: ContentWidth(
-        child: FutureBuilder<AnalysisData>(
-          future: _future,
-          builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snap.hasError) {
-              return ScreenError(
-                message: s.t('analysis.loadError'),
-                onRetry: _retry,
-              );
-            }
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                AnalysisView(data: snap.data!, onCategoryTap: _drill),
-              ],
-            );
-          },
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(s.t('analysis.title')),
+          bottom: TabBar(tabs: [
+            Tab(text: s.t('analysis.tabCharts')),
+            Tab(text: s.t('analysis.tabInsights')),
+          ]),
+        ),
+        body: ContentWidth(
+          child: TabBarView(children: [
+            ChartsTab(db: widget.db, now: widget.now),
+            _insights(context),
+          ]),
         ),
       ),
+    );
+  }
+
+  Widget _insights(BuildContext context) {
+    final s = AppStrings.of(context);
+    return FutureBuilder<AnalysisData>(
+      future: _future,
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snap.hasError) {
+          return ScreenError(
+            message: s.t('analysis.loadError'),
+            onRetry: _retry,
+          );
+        }
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            AnalysisView(data: snap.data!, onCategoryTap: _drill),
+          ],
+        );
+      },
     );
   }
 }
@@ -673,22 +692,22 @@ class _TrendsCard extends StatelessWidget {
                       ],
                       isCurved: false,
                       barWidth: 2.5,
-                      color: categoryColor(trends[i].name),
+                      color: AppColors.series(context, i),
                       dashArray: _dashes[i % _dashes.length],
                       dotData: FlDotData(
                         getDotPainter: (spot, p, bar, idx) => _dotFor(
-                            i, categoryColor(trends[i].name), scheme.surface),
+                            i, AppColors.series(context, i), scheme.surface),
                       ),
                     ),
                 ],
               ),
-              duration: AppMotion.duration(
-                  context, const Duration(milliseconds: 300)),
+              duration: AppMotion.duration(context, AppMotion.slow),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
           ChartLegend(items: [
-            for (final t in trends) (t.name, categoryColor(t.name)),
+            for (var i = 0; i < trends.length; i++)
+              (trends[i].name, AppColors.series(context, i)),
           ]),
         ],
       );
@@ -755,9 +774,13 @@ class _MatrixCard extends StatelessWidget {
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                         child: Text(c.name, style: theme.textTheme.bodyMedium)),
+                    Sparkline(
+                        values: c.values, color: AppColors.series(context, 0)),
+                    const SizedBox(width: AppSpacing.sm),
                     Text(ksh(c.values.last),
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(fontWeight: FontWeight.w700)),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontFamily: AppColors.numberFont(context))),
                     if (onTap != null)
                       Icon(Icons.chevron_right_rounded,
                           size: 18, color: theme.colorScheme.onSurfaceVariant),
@@ -772,8 +795,9 @@ class _MatrixCard extends StatelessWidget {
                     style: theme.textTheme.bodyMedium
                         ?.copyWith(fontWeight: FontWeight.w800))),
             Text(ksh(totals.last),
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(fontWeight: FontWeight.w800)),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontFamily: AppColors.numberFont(context))),
           ]),
         ],
       ),
@@ -817,8 +841,9 @@ class _FeesCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             Text(s.t('analysis.feesPaid'), style: theme.textTheme.bodySmall),
             Text(ksh(f.fees),
-                style: AppText.of(theme, AppTextRole.headline)
-                    .copyWith(color: theme.colorScheme.onSurface)),
+                style: AppText.of(theme, AppTextRole.headline).copyWith(
+                    color: theme.colorScheme.onSurface,
+                    fontFamily: AppColors.numberFont(context))),
             const SizedBox(height: AppSpacing.xs),
             Wrap(
               spacing: AppSpacing.md,

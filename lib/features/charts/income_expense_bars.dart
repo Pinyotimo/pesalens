@@ -49,6 +49,9 @@ class IncomeExpenseBars extends StatelessWidget {
       );
     }
     final maxY = peak * 1.2;
+    // Net savings shares the bars' axis, so a shortfall extends it below zero.
+    final lowest = buckets.fold<double>(0, (m, b) => b.net < m ? b.net : m);
+    final minY = lowest * 1.2;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final step = buckets.length > 12 ? 2 : 1;
     final effectiveStep = textScale > 1.4 ? step + 1 : step;
@@ -71,6 +74,8 @@ class IncomeExpenseBars extends StatelessWidget {
                   _LegendDot(
                       color: AppColors.expense(context),
                       label: s.t('chart.legendSpent')),
+                  _LegendDot(
+                      color: scheme.onSurface, label: s.t('chart.netSavings')),
                 ],
               ),
               const SizedBox(height: 4),
@@ -93,11 +98,17 @@ class IncomeExpenseBars extends StatelessWidget {
             // but drop the axis labels; the card's data table carries the
             // exact numbers.
             final narrow = c.maxWidth < 300;
-            return SizedBox(
+            final leftSize = narrow ? 0.0 : 40 + (textScale - 1) * 6;
+            final bottomSize = narrow ? 0.0 : 24 + (textScale - 1) * 10;
+            // Thin bars down for long ranges so a month of days still fits.
+            final barWidth = ((c.maxWidth - leftSize) / buckets.length / 2.8)
+                .clamp(1.5, 8.0);
+            final chart = SizedBox(
               width: c.maxWidth,
               height: height,
               child: BarChart(
                 BarChartData(
+                  minY: minY,
                   maxY: maxY,
                   alignment: BarChartAlignment.spaceAround,
                   borderData: FlBorderData(show: false),
@@ -115,10 +126,10 @@ class IncomeExpenseBars extends StatelessWidget {
                     leftTitles: AxisTitles(
                       sideTitles: SideTitles(
                         showTitles: !narrow,
-                        reservedSize: narrow ? 0 : 40 + (textScale - 1) * 6,
-                        interval: maxY / 4,
+                        reservedSize: leftSize,
+                        interval: (maxY - minY) / 4,
                         getTitlesWidget: (value, meta) {
-                          if (value == 0 || value >= maxY) {
+                          if (value == meta.min || value == meta.max) {
                             return const SizedBox.shrink();
                           }
                           return Text(
@@ -134,7 +145,7 @@ class IncomeExpenseBars extends StatelessWidget {
                     bottomTitles: AxisTitles(
                       sideTitles: SideTitles(
                         showTitles: !narrow,
-                        reservedSize: narrow ? 0 : 24 + (textScale - 1) * 10,
+                        reservedSize: bottomSize,
                         interval: step.toDouble(),
                         getTitlesWidget: (value, meta) {
                           final i = value.toInt();
@@ -168,7 +179,8 @@ class IncomeExpenseBars extends StatelessWidget {
                             ? s.t('chart.income')
                             : s.t('chart.spent');
                         return BarTooltipItem(
-                          '${b.label}\n$label ${ksh(rod.toY)}',
+                          '${b.label}\n$label ${ksh(rod.toY)}\n'
+                          '${s.t('chart.netSavings')} ${ksh(b.net)}',
                           TextStyle(
                             color: scheme.onInverseSurface,
                             fontSize: 12,
@@ -182,17 +194,17 @@ class IncomeExpenseBars extends StatelessWidget {
                     for (var i = 0; i < buckets.length; i++)
                       BarChartGroupData(
                         x: i,
-                        barsSpace: 4,
+                        barsSpace: 2,
                         barRods: [
                           BarChartRodData(
                             toY: buckets[i].income,
-                            width: 8,
+                            width: barWidth,
                             color: AppColors.income(context),
                             borderRadius: BorderRadius.circular(3),
                           ),
                           BarChartRodData(
                             toY: buckets[i].expenses,
-                            width: 8,
+                            width: barWidth,
                             color: AppColors.expense(context),
                             borderRadius: BorderRadius.circular(3),
                           ),
@@ -200,16 +212,87 @@ class IncomeExpenseBars extends StatelessWidget {
                       ),
                   ],
                 ),
-                duration: AppMotion.duration(
-                    context, const Duration(milliseconds: 500)),
+                duration: AppMotion.duration(context, AppMotion.slow),
                 curve: Curves.easeOutCubic,
               ),
             );
+            return Stack(children: [
+              chart,
+              Positioned(
+                left: leftSize,
+                right: 0,
+                top: 0,
+                bottom: bottomSize,
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _NetLinePainter(
+                      values: [for (final b in buckets) b.net],
+                      minY: minY,
+                      maxY: maxY,
+                      color: scheme.onSurface,
+                      ring: scheme.surfaceContainer,
+                    ),
+                  ),
+                ),
+              ),
+            ]);
           },
         ),
       ],
     );
   }
+}
+
+/// The net-savings line, drawn over the bar groups. Group centres follow
+/// [BarChartAlignment.spaceAround]: the middle of equal-width slots.
+class _NetLinePainter extends CustomPainter {
+  _NetLinePainter({
+    required this.values,
+    required this.minY,
+    required this.maxY,
+    required this.color,
+    required this.ring,
+  });
+
+  final List<double> values;
+  final double minY;
+  final double maxY;
+  final Color color;
+  final Color ring;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final slot = size.width / values.length;
+    final points = [
+      for (var i = 0; i < values.length; i++)
+        Offset(slot * (i + 0.5),
+            size.height * (1 - (values[i] - minY) / (maxY - minY))),
+    ];
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final p in points.skip(1)) {
+      path.lineTo(p.dx, p.dy);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeJoin = StrokeJoin.round
+        ..color = color,
+    );
+    if (values.length > 14) return;
+    for (final p in points) {
+      canvas.drawCircle(p, 5, Paint()..color = ring);
+      canvas.drawCircle(p, 3, Paint()..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _NetLinePainter old) =>
+      old.values != values ||
+      old.minY != minY ||
+      old.maxY != maxY ||
+      old.color != color;
 }
 
 class _LegendDot extends StatelessWidget {
@@ -263,7 +346,7 @@ class IncomeExpenseBarsCard extends StatelessWidget {
     final summary = s.f('chart.incomeVsSpendingSummary', {
       'income': ksh(income),
       'expenses': ksh(expenses),
-      'net': ksh(income - expenses),
+      'net': ksh(buckets.fold<double>(0, (sum, b) => sum + b.net)),
     });
 
     return ChartCard(

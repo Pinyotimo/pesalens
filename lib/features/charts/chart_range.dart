@@ -8,7 +8,7 @@ import '../../core/localization.dart';
 /// [custom] is only complete once the user picks start and end dates; until
 /// then [windowFor] falls back to a trailing three months so the charts always
 /// have something to draw.
-enum ChartRange { week, threeMonths, year, custom }
+enum ChartRange { week, month, threeMonths, year, all, custom }
 
 /// A resolved, half-open [start, end) window plus the range it came from.
 @immutable
@@ -35,6 +35,9 @@ class ChartRangeWindow {
   /// comparison. For custom ranges the length is preserved.
   ChartRangeWindow get previous {
     final prevStart = switch (kind) {
+      // Nothing precedes "all", so its previous window is empty.
+      ChartRange.all => start,
+      ChartRange.month => _shiftMonths(start, -1),
       ChartRange.week => start.subtract(const Duration(days: 7)),
       ChartRange.threeMonths => _shiftMonths(start, -3),
       ChartRange.year => DateTime(start.year - 1, start.month, start.day),
@@ -46,6 +49,8 @@ class ChartRangeWindow {
   String get label {
     final last = end.subtract(const Duration(days: 1));
     return switch (kind) {
+      ChartRange.month => DateFormat('MMMM y').format(start),
+      ChartRange.all => 'All time',
       ChartRange.week => 'Week of ${DateFormat('d MMM').format(start)}',
       ChartRange.threeMonths =>
         '${DateFormat('MMM y').format(start)} – ${DateFormat('MMM y').format(last)}',
@@ -82,6 +87,19 @@ ChartRangeWindow windowFor(
           DateTime(today.year, today.month, today.day - (today.weekday - 1));
       return ChartRangeWindow(
           kind: kind, start: start, end: start.add(const Duration(days: 7)));
+    case ChartRange.month:
+      return ChartRangeWindow(
+        kind: kind,
+        start: DateTime(today.year, today.month, 1),
+        end: DateTime(today.year, today.month + 1, 1),
+      );
+    case ChartRange.all:
+      // Callers narrow the start to the first transaction.
+      return ChartRangeWindow(
+        kind: kind,
+        start: DateTime(2000),
+        end: DateTime(today.year, today.month, today.day + 1),
+      );
     case ChartRange.threeMonths:
       return ChartRangeWindow(
         kind: kind,

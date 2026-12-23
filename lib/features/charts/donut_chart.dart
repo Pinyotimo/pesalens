@@ -1,7 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/categories.dart';
 import '../../core/format.dart';
 import '../../core/localization.dart';
 import '../../core/styling.dart';
@@ -36,8 +35,9 @@ class CategoryDonut extends StatefulWidget {
   State<CategoryDonut> createState() => _CategoryDonutState();
 }
 
-Color _sliceColor(ChartCategory c) =>
-    c.grouped ? AppColors.chart.last : categoryColor(c.name);
+Color _sliceColor(BuildContext context, ChartCategory c, int index) => c.grouped
+    ? Theme.of(context).colorScheme.outline
+    : AppColors.series(context, index);
 
 class _CategoryDonutState extends State<CategoryDonut> {
   int _selected = -1;
@@ -66,8 +66,7 @@ class _CategoryDonutState extends State<CategoryDonut> {
     final selected = _selected >= 0 && _selected < widget.slices.length
         ? widget.slices[_selected]
         : null;
-    final animation =
-        AppMotion.duration(context, const Duration(milliseconds: 500));
+    final animation = AppMotion.duration(context, AppMotion.slow);
 
     return SizedBox(
       width: widget.size,
@@ -84,7 +83,7 @@ class _CategoryDonutState extends State<CategoryDonut> {
                 for (var i = 0; i < widget.slices.length; i++)
                   PieChartSectionData(
                     value: widget.slices[i].value,
-                    color: _sliceColor(widget.slices[i]),
+                    color: _sliceColor(context, widget.slices[i], i),
                     radius: i == _selected
                         ? widget.size * 0.35
                         : widget.size * 0.30,
@@ -134,6 +133,7 @@ class _CategoryDonutState extends State<CategoryDonut> {
                       ksh(selected?.value ?? total),
                       style: theme.textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w800,
+                        fontFamily: AppColors.numberFont(context),
                       ),
                     ),
                   ),
@@ -219,6 +219,7 @@ class CategoryDonutCard extends StatelessWidget {
                 for (final c in shown)
                   _LegendRow(
                     category: c,
+                    index: shown.indexOf(c),
                     total: total,
                     theme: theme,
                     onTap: onCategoryTap == null || c.grouped
@@ -243,19 +244,21 @@ class CategoryDonutCard extends StatelessWidget {
 class _LegendRow extends StatelessWidget {
   const _LegendRow({
     required this.category,
+    required this.index,
     required this.total,
     required this.theme,
     this.onTap,
   });
 
   final ChartCategory category;
+  final int index;
   final double total;
   final ThemeData theme;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final color = _sliceColor(category);
+    final color = _sliceColor(context, category, index);
     return InkWell(
       onTap: onTap,
       borderRadius: AppRadius.small,
@@ -289,8 +292,9 @@ class _LegendRow extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(ksh(category.value),
-                              style: theme.textTheme.bodyMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700)),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  fontFamily: AppColors.numberFont(context))),
                           Text(
                             '${(category.value / total * 100).toStringAsFixed(0)}%',
                             style: theme.textTheme.bodySmall?.copyWith(

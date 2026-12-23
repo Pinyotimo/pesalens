@@ -26,3 +26,16 @@ String greeting([DateTime? now]) {
   if (h < 17) return 'Good afternoon';
   return 'Good evening';
 }
+
+/// ▲ 2.4% or ▼ 1.1%. The arrow carries the direction so colour is never the
+/// only signal. A change that rounds to zero gets no arrow.
+String percentChange(num percent, {int decimals = 1}) {
+  final size = percent.abs().toStringAsFixed(decimals);
+  if (double.parse(size) == 0) return '$size%';
+  return '${percent > 0 ? '▲' : '▼'} $size%';
+}
+
+/// Drops the arrow glyphs for screen readers, when the direction is already
+/// said in words.
+String withoutArrows(String text) =>
+    text.replaceAll('▲ ', '').replaceAll('▼ ', '');

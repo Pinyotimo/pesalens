@@ -454,6 +454,7 @@ Future<void> _clearAll(AppDb db) async {
   await db.delete(db.assets).go();
   await db.delete(db.stockHoldings).go();
   await db.delete(db.nseTickers).go();
+  await db.delete(db.nsePriceHistory).go();
 }
 
 Future<void> _insertTransaction(AppDb db, JsonTransaction tx) async {

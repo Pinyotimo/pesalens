@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/categories.dart';
 import '../../core/format.dart';
 import '../../core/localization.dart';
+import '../../core/styling.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
@@ -366,6 +367,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
+  /// Slice colour by position; the merged "Other" slice is neutral.
+  Color _sliceColor(BuildContext context, String name, int index) =>
+      name == AppStrings.of(context).t('chart.other')
+          ? Theme.of(context).colorScheme.outline
+          : AppColors.series(context, index);
+
   Widget _donut(
       BuildContext context, List<MapEntry<String, double>> cats, double total) {
     final str = AppStrings.of(context);
@@ -388,13 +395,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
               for (var i = 0; i < cats.length; i++)
                 PieChartSectionData(
                   value: cats[i].value,
-                  color: categoryColor(cats[i].key),
+                  color: _sliceColor(context, cats[i].key, i),
                   radius: i == _touched ? 38 : 30,
                   showTitle: false,
                 ),
             ],
           ),
-          duration: const Duration(milliseconds: 700),
+          duration: AppMotion.duration(context, AppMotion.slow),
           curve: Curves.easeOutCubic,
         ),
         IgnorePointer(
@@ -434,7 +441,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               Row(children: [
                 IconBadge(
                     icon: categoryIcon(cats[i].key),
-                    color: categoryColor(cats[i].key),
+                    color: _sliceColor(context, cats[i].key, i),
                     size: 30),
                 const SizedBox(width: 10),
                 Expanded(
@@ -446,7 +453,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                               : FontWeight.w600)),
                 ),
                 Text(ksh(cats[i].value),
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                    style: TextStyle(
+                        fontFamily: AppColors.numberFont(context),
+                        fontWeight: FontWeight.w700)),
                 SizedBox(
                   width: 44,
                   child: Text(
@@ -472,7 +481,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               const SizedBox(height: 6),
               AnimatedBar(
                   value: cats[i].value / total,
-                  color: categoryColor(cats[i].key),
+                  color: _sliceColor(context, cats[i].key, i),
                   height: 5),
             ]),
           ),
@@ -564,13 +573,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 gradient: LinearGradient(
                   begin: Alignment.bottomCenter,
                   end: Alignment.topCenter,
-                  colors: [cs.primary.withValues(alpha: 0.55), cs.primary],
+                  colors: [
+                    AppColors.series(context, 0).withValues(alpha: 0.55),
+                    AppColors.series(context, 0),
+                  ],
                 ),
               ),
             ]),
         ],
       ),
-      duration: const Duration(milliseconds: 700),
+      duration: AppMotion.duration(context, AppMotion.slow),
       curve: Curves.easeOutCubic,
     );
   }
@@ -578,7 +590,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget _payee(
       BuildContext context, int rank, MapEntry<String, double> e, double max) {
     final cs = Theme.of(context).colorScheme;
-    final color = AppColors.chart[rank % AppColors.chart.length];
+    // One measure, so one hue.
+    final color = AppColors.series(context, 0);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(children: [
@@ -600,7 +613,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w600))),
               Text(ksh(e.value),
                   style: TextStyle(
-                      color: cs.onSurface, fontWeight: FontWeight.w700)),
+                      fontFamily: AppColors.numberFont(context),
+                      color: cs.onSurface,
+                      fontWeight: FontWeight.w700)),
             ]),
             const SizedBox(height: 6),
             AnimatedBar(

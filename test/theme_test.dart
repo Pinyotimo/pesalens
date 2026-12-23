@@ -34,9 +34,12 @@ double contrast(Color a, Color b) {
 
 void main() {
   group('palette registry', () {
-    test('exposes five themes, each with light and dark schemes', () {
-      expect(appThemes, hasLength(5));
-      expect(appThemes.map((t) => t.id).toSet(), hasLength(5));
+    test('exposes nine themes, each with light and dark schemes', () {
+      expect(appThemes, hasLength(9));
+      // The preference is stored as an index, so order must match the enum
+      // and existing entries must not move.
+      expect(appThemes.map((t) => t.id), AppThemeId.values);
+      expect(AppThemeId.values.indexOf(AppThemeId.mono), 4);
 
       for (final t in appThemes) {
         expect(t.light.brightness, Brightness.light, reason: t.id.label);
@@ -76,9 +79,14 @@ void main() {
   group('semantic contrast', () {
     test('income/expense/warning clear 4.5:1 on every surface', () {
       for (final t in appThemes) {
-        for (final b in const [Brightness.light, Brightness.dark]) {
+        for (final (b, safe) in const [
+          (Brightness.light, false),
+          (Brightness.dark, false),
+          (Brightness.light, true),
+          (Brightness.dark, true),
+        ]) {
           final cs = t.scheme(b);
-          final sem = t.semantic(b);
+          final sem = t.semantic(b, colorBlindSafe: safe);
           final surfaces = <Color>{
             cs.surface,
             cs.surfaceContainerLow,
@@ -110,6 +118,33 @@ void main() {
     });
   });
 
+  test('every hero gradient keeps white text legible', () {
+    for (final t in appThemes) {
+      for (final c in t.heroColors ?? const <Color>[]) {
+        expect(contrast(Colors.white, c), greaterThanOrEqualTo(4.5),
+            reason: '${t.id.label} hero $c');
+      }
+    }
+  });
+
+  test('every theme has six distinct chart colours in each mode', () {
+    for (final t in appThemes) {
+      for (final b in Brightness.values) {
+        expect(t.chart(b).toSet(), hasLength(6), reason: '${t.id.label} $b');
+      }
+    }
+  });
+
+  test('cards are 16px, shadowed in light and outlined in dark', () {
+    for (final b in Brightness.values) {
+      final card = buildTheme(b).cardTheme;
+      final shape = card.shape! as RoundedRectangleBorder;
+      expect(shape.borderRadius, BorderRadius.circular(16));
+      expect(card.elevation! > 0, b == Brightness.light);
+      expect(shape.side == BorderSide.none, b == Brightness.light);
+    }
+  });
+
   group('ThemeController', () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -127,6 +162,26 @@ void main() {
       expect(reloaded.mode, ThemeMode.dark);
       expect(reloaded.theme, AppThemeId.savannah);
       expect(activeThemeId, AppThemeId.savannah);
+    });
+
+    test('colour-blind choice persists and recolours every theme', () async {
+      final controller = ThemeController();
+      await controller.load();
+      expect(controller.colorBlindSafe, isFalse);
+      await controller.setColorBlindSafe(true);
+      addTearDown(() => controller.setColorBlindSafe(false));
+
+      final reloaded = ThemeController();
+      await reloaded.load();
+      expect(reloaded.colorBlindSafe, isTrue);
+
+      for (final t in appThemes) {
+        final style =
+            buildTheme(Brightness.light, theme: t.id).extension<AppStyle>()!;
+        expect(style.semantic.income,
+            t.semantic(Brightness.light, colorBlindSafe: true).income);
+        expect(style.semantic.expense, isNot(t.lightSemantic.expense));
+      }
     });
 
     test('ignores corrupted preference values', () async {
@@ -176,7 +231,9 @@ void main() {
           theme: buildTheme(Brightness.light, theme: controller.theme),
           darkTheme: buildTheme(Brightness.dark, theme: controller.theme),
           themeMode: ThemeMode.light,
-          home: Scaffold(body: ThemePicker(controller: controller)),
+          home: Scaffold(
+              body: SingleChildScrollView(
+                  child: ThemePicker(controller: controller))),
         );
 
     await tester.pumpWidget(ListenableBuilder(

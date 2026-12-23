@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'styling.dart';
+
 /// Width breakpoints used across the app.
 class Breakpoints {
   static const double compact = 600; // phones: bottom navigation bar
@@ -31,6 +33,24 @@ class SemanticColors {
       };
 }
 
+/// Chart hues, each with a step for light and dark cards. The per-theme orders
+/// keep neighbouring series distinguishable with colour-blindness; red is left
+/// out so no series reads as a loss. Re-validate if an order changes.
+enum ChartHue {
+  blue(Color(0xFF257DE0), Color(0xFF338CED)),
+  orange(Color(0xFFF47230), Color(0xFFE76624)),
+  aqua(Color(0xFF00B894), Color(0xFF00A888)),
+  yellow(Color(0xFFF2A600), Color(0xFFD28E05)),
+  magenta(Color(0xFFEE7FAC), Color(0xFFE24D8B)),
+  green(Color(0xFF008A17), Color(0xFF0AAC23)),
+  violet(Color(0xFF6A4CE2), Color(0xFF9887EF));
+
+  const ChartHue(this.light, this.dark);
+
+  final Color light;
+  final Color dark;
+}
+
 /// The selectable colour palettes. Each carries a complete light and dark
 /// [ColorScheme] plus semantic colours that are checked for WCAG AA in
 /// test/theme_test.dart.
@@ -40,7 +60,15 @@ enum AppThemeId {
   savannah('Savannah', 'Warm sand, clay and burnt sienna', Color(0xFFC77B3F)),
   midnight('Midnight', 'Deep navy with a cool blue glow', Color(0xFF4C6EF5)),
   coral('Coral', 'Soft coral, blush and deep rose', Color(0xFFF26B5E)),
-  mono('Mono', 'Greyscale, calm and low-chroma', Color(0xFF3F3F46));
+  mono('Mono', 'Greyscale, calm and low-chroma', Color(0xFF3F3F46)),
+  // The saved preference is an index into [appThemes], so only ever append.
+  terminal('Bloomberg Terminal', 'Near-black, amber and monospace numbers',
+      Color(0xFFFFB000)),
+  bullBear('Bull & Bear', 'Clean trading look, green gains and red losses',
+      Color(0xFF00C805)),
+  ledger('Ledger Paper', 'Cream paper, ink blue and serif headings',
+      Color(0xFF1E3A8A)),
+  wealth('Wealth Gold', 'Navy and gold for investments', Color(0xFFC9A227));
 
   const AppThemeId(this.label, this.blurb, this.seed);
 
@@ -57,6 +85,10 @@ class AppThemeDefinition {
     required this.dark,
     required this.lightSemantic,
     required this.darkSemantic,
+    required this.chartHues,
+    this.heroColors,
+    this.headingFont,
+    this.numberFont,
   });
 
   final AppThemeId id;
@@ -65,20 +97,114 @@ class AppThemeDefinition {
   final SemanticColors lightSemantic;
   final SemanticColors darkSemantic;
 
+  /// Hero card gradient, dark enough for white text. Null keeps the M-Pesa
+  /// green hero.
+  final List<Color>? heroColors;
+
+  /// Six categorical chart colours, in the order series take them.
+  final List<ChartHue> chartHues;
+
+  List<Color> chart(Brightness brightness) => [
+        for (final h in chartHues)
+          brightness == Brightness.dark ? h.dark : h.light
+      ];
+
+  /// Font family for headings and titles; null keeps the platform default.
+  final String? headingFont;
+
+  /// Font family for money amounts; null keeps the platform default.
+  final String? numberFont;
+
   ColorScheme scheme(Brightness brightness) =>
       brightness == Brightness.dark ? dark : light;
 
-  SemanticColors semantic(Brightness brightness) =>
-      brightness == Brightness.dark ? darkSemantic : lightSemantic;
+  SemanticColors semantic(Brightness brightness,
+      {bool colorBlindSafe = false}) {
+    final isDark = brightness == Brightness.dark;
+    if (colorBlindSafe) {
+      return isDark ? _colorBlindDark : _colorBlindLight;
+    }
+    return isDark ? darkSemantic : lightSemantic;
+  }
 
   Color color(Brightness brightness, SemanticRole role) =>
       semantic(brightness).resolve(role);
+}
+
+/// Blue for gains and orange for losses, replacing green/red in every theme.
+/// Warning moves to purple so it cannot be mistaken for the orange.
+const _colorBlindLight = SemanticColors(
+  income: Color(0xFF005A9E),
+  expense: Color(0xFFA34100),
+  warning: Color(0xFF7B3A82),
+);
+const _colorBlindDark = SemanticColors(
+  income: Color(0xFF7CC4FF),
+  expense: Color(0xFFFFA04D),
+  warning: Color(0xFFE5A8E0),
+);
+
+/// The theme-specific values that [ColorScheme] has no slot for. Carried on
+/// [ThemeData] so widgets rebuild when any of them changes.
+@immutable
+class AppStyle extends ThemeExtension<AppStyle> {
+  const AppStyle({
+    required this.semantic,
+    required this.chart,
+    this.heroColors,
+    this.numberFont,
+  });
+
+  final SemanticColors semantic;
+  final List<Color> chart;
+  final List<Color>? heroColors;
+  final String? numberFont;
+
+  @override
+  AppStyle copyWith({
+    SemanticColors? semantic,
+    List<Color>? chart,
+    List<Color>? heroColors,
+    String? numberFont,
+  }) =>
+      AppStyle(
+        semantic: semantic ?? this.semantic,
+        chart: chart ?? this.chart,
+        heroColors: heroColors ?? this.heroColors,
+        numberFont: numberFont ?? this.numberFont,
+      );
+
+  @override
+  AppStyle lerp(AppStyle? other, double t) {
+    if (other == null) return this;
+    Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
+    return AppStyle(
+      semantic: SemanticColors(
+        income: mix(semantic.income, other.semantic.income),
+        expense: mix(semantic.expense, other.semantic.expense),
+        warning: mix(semantic.warning, other.semantic.warning),
+      ),
+      chart: [
+        for (var i = 0; i < chart.length; i++) mix(chart[i], other.chart[i])
+      ],
+      heroColors: t < 0.5 ? heroColors : other.heroColors,
+      numberFont: t < 0.5 ? numberFont : other.numberFont,
+    );
+  }
 }
 
 /// All selectable palettes, in picker order.
 final List<AppThemeDefinition> appThemes = [
   AppThemeDefinition(
     id: AppThemeId.mpesa,
+    chartHues: const [
+      ChartHue.aqua,
+      ChartHue.blue,
+      ChartHue.orange,
+      ChartHue.violet,
+      ChartHue.magenta,
+      ChartHue.yellow
+    ],
     light: _scheme(
       brightness: Brightness.light,
       seed: const Color(0xFF0FA968),
@@ -108,6 +234,14 @@ final List<AppThemeDefinition> appThemes = [
   ),
   AppThemeDefinition(
     id: AppThemeId.savannah,
+    chartHues: const [
+      ChartHue.orange,
+      ChartHue.blue,
+      ChartHue.aqua,
+      ChartHue.yellow,
+      ChartHue.magenta,
+      ChartHue.violet
+    ],
     light: _scheme(
       brightness: Brightness.light,
       seed: const Color(0xFFC77B3F),
@@ -137,6 +271,14 @@ final List<AppThemeDefinition> appThemes = [
   ),
   AppThemeDefinition(
     id: AppThemeId.midnight,
+    chartHues: const [
+      ChartHue.violet,
+      ChartHue.orange,
+      ChartHue.blue,
+      ChartHue.aqua,
+      ChartHue.yellow,
+      ChartHue.magenta
+    ],
     light: _scheme(
       brightness: Brightness.light,
       seed: const Color(0xFF4C6EF5),
@@ -166,6 +308,14 @@ final List<AppThemeDefinition> appThemes = [
   ),
   AppThemeDefinition(
     id: AppThemeId.coral,
+    chartHues: const [
+      ChartHue.magenta,
+      ChartHue.blue,
+      ChartHue.orange,
+      ChartHue.aqua,
+      ChartHue.yellow,
+      ChartHue.violet
+    ],
     light: _scheme(
       brightness: Brightness.light,
       seed: const Color(0xFFF26B5E),
@@ -195,6 +345,14 @@ final List<AppThemeDefinition> appThemes = [
   ),
   AppThemeDefinition(
     id: AppThemeId.mono,
+    chartHues: const [
+      ChartHue.blue,
+      ChartHue.orange,
+      ChartHue.aqua,
+      ChartHue.yellow,
+      ChartHue.magenta,
+      ChartHue.green
+    ],
     light: _scheme(
       brightness: Brightness.light,
       seed: const Color(0xFF3F3F46),
@@ -222,6 +380,160 @@ final List<AppThemeDefinition> appThemes = [
       warning: Color(0xFFE8C88A),
     ),
   ),
+  AppThemeDefinition(
+    id: AppThemeId.terminal,
+    chartHues: const [
+      ChartHue.yellow,
+      ChartHue.blue,
+      ChartHue.orange,
+      ChartHue.aqua,
+      ChartHue.violet,
+      ChartHue.magenta
+    ],
+    light: _scheme(
+      brightness: Brightness.light,
+      seed: const Color(0xFFFFB000),
+      surface: const Color(0xFFF7F3E8),
+      surfaceAlt: const Color(0xFFFFFDF6),
+      primary: const Color(0xFF8A5000),
+      onPrimary: const Color(0xFFFFFFFF),
+    ),
+    dark: _scheme(
+      brightness: Brightness.dark,
+      seed: const Color(0xFFFFB000),
+      surface: const Color(0xFF050505),
+      surfaceAlt: const Color(0xFF121212),
+      primary: const Color(0xFFFFB000),
+      onPrimary: const Color(0xFF1A1000),
+    ),
+    lightSemantic: const SemanticColors(
+      income: Color(0xFF146C2E),
+      expense: Color(0xFFB3261E),
+      warning: Color(0xFF7A5200),
+    ),
+    darkSemantic: const SemanticColors(
+      income: Color(0xFF4ADE80),
+      expense: Color(0xFFFF7A7A),
+      warning: Color(0xFFFFD54A),
+    ),
+    heroColors: const [Color(0xFF5C3D00), Color(0xFF141100)],
+    numberFont: 'monospace',
+  ),
+  AppThemeDefinition(
+    id: AppThemeId.bullBear,
+    chartHues: const [
+      ChartHue.green,
+      ChartHue.blue,
+      ChartHue.orange,
+      ChartHue.aqua,
+      ChartHue.yellow,
+      ChartHue.magenta
+    ],
+    light: _scheme(
+      brightness: Brightness.light,
+      seed: const Color(0xFF00C805),
+      surface: const Color(0xFFFFFFFF),
+      surfaceAlt: const Color(0xFFF5F7F6),
+      primary: const Color(0xFF00703C),
+      onPrimary: const Color(0xFFFFFFFF),
+    ),
+    dark: _scheme(
+      brightness: Brightness.dark,
+      seed: const Color(0xFF00C805),
+      surface: const Color(0xFF000000),
+      surfaceAlt: const Color(0xFF16181A),
+      primary: const Color(0xFF2EE06B),
+      onPrimary: const Color(0xFF00210D),
+    ),
+    lightSemantic: const SemanticColors(
+      income: Color(0xFF006B35),
+      expense: Color(0xFFC0271A),
+      warning: Color(0xFF8A5300),
+    ),
+    darkSemantic: const SemanticColors(
+      income: Color(0xFF2EE06B),
+      expense: Color(0xFFFF6F5C),
+      warning: Color(0xFFFFC94D),
+    ),
+    heroColors: const [Color(0xFF0B5D33), Color(0xFF07140D)],
+  ),
+  AppThemeDefinition(
+    id: AppThemeId.ledger,
+    chartHues: const [
+      ChartHue.blue,
+      ChartHue.orange,
+      ChartHue.aqua,
+      ChartHue.yellow,
+      ChartHue.magenta,
+      ChartHue.green
+    ],
+    light: _scheme(
+      brightness: Brightness.light,
+      seed: const Color(0xFF1E3A8A),
+      surface: const Color(0xFFF5EFDC),
+      surfaceAlt: const Color(0xFFFBF7EA),
+      primary: const Color(0xFF1E3A8A),
+      onPrimary: const Color(0xFFFFFFFF),
+    ),
+    dark: _scheme(
+      brightness: Brightness.dark,
+      seed: const Color(0xFF1E3A8A),
+      surface: const Color(0xFF12141C),
+      surfaceAlt: const Color(0xFF1C1F2B),
+      primary: const Color(0xFFA9BCF5),
+      onPrimary: const Color(0xFF0E1428),
+    ),
+    lightSemantic: const SemanticColors(
+      income: Color(0xFF1B5E3A),
+      expense: Color(0xFF9E1F1F),
+      warning: Color(0xFF7A4E00),
+    ),
+    darkSemantic: const SemanticColors(
+      income: Color(0xFF8FD6AE),
+      expense: Color(0xFFFF9E94),
+      warning: Color(0xFFF2CC80),
+    ),
+    heroColors: const [Color(0xFF2A4A8A), Color(0xFF14264A)],
+    headingFont: 'serif',
+  ),
+  AppThemeDefinition(
+    id: AppThemeId.wealth,
+    chartHues: const [
+      ChartHue.yellow,
+      ChartHue.blue,
+      ChartHue.orange,
+      ChartHue.aqua,
+      ChartHue.violet,
+      ChartHue.magenta
+    ],
+    light: _scheme(
+      brightness: Brightness.light,
+      seed: const Color(0xFFC9A227),
+      surface: const Color(0xFFFAF8F2),
+      surfaceAlt: const Color(0xFFFFFFFF),
+      primary: const Color(0xFF14285A),
+      onPrimary: const Color(0xFFFFFFFF),
+    ),
+    dark: _scheme(
+      brightness: Brightness.dark,
+      seed: const Color(0xFFC9A227),
+      surface: const Color(0xFF0A1128),
+      surfaceAlt: const Color(0xFF131C3A),
+      primary: const Color(0xFFE3BC5C),
+      onPrimary: const Color(0xFF1A1400),
+    ),
+    lightSemantic: const SemanticColors(
+      income: Color(0xFF1B6B47),
+      expense: Color(0xFFB3261E),
+      warning: Color(0xFF8A5300),
+    ),
+    darkSemantic: const SemanticColors(
+      income: Color(0xFF8FE3B8),
+      expense: Color(0xFFFF9D9E),
+      warning: Color(0xFFFFC46B),
+    ),
+    heroColors: const [Color(0xFF1B2F5C), Color(0xFF6B5310)],
+  ),
 ];
 
 AppThemeDefinition themeById(AppThemeId id) => appThemes.firstWhere(
@@ -240,18 +552,46 @@ class AppColors {
   static bool _dark(BuildContext c) =>
       Theme.of(c).brightness == Brightness.dark;
 
-  static AppThemeDefinition get _theme => themeById(activeThemeId);
+  static AppStyle _style(BuildContext c) {
+    final theme = Theme.of(c);
+    return theme.extension<AppStyle>() ??
+        AppStyle(
+          semantic: themeById(activeThemeId)
+              .semantic(theme.brightness, colorBlindSafe: _colorBlindSafe),
+          chart: themeById(activeThemeId).chart(theme.brightness),
+        );
+  }
 
-  static Color income(BuildContext c) =>
-      _theme.semantic(Theme.of(c).brightness).income;
-  static Color expense(BuildContext c) =>
-      _theme.semantic(Theme.of(c).brightness).expense;
-  static Color fees(BuildContext c) =>
-      _theme.semantic(Theme.of(c).brightness).warning;
-  static Color warning(BuildContext c) =>
-      _theme.semantic(Theme.of(c).brightness).warning;
+  static Color income(BuildContext c) => _style(c).semantic.income;
+  static Color expense(BuildContext c) => _style(c).semantic.expense;
+  static Color fees(BuildContext c) => _style(c).semantic.warning;
+  static Color warning(BuildContext c) => _style(c).semantic.warning;
 
-  /// Vivid, distinguishable palette used for categories and charts.
+  /// Font family for money amounts, or null for the default. Safe to pass to
+  /// [TextStyle.copyWith], which ignores null.
+  static String? numberFont(BuildContext c) => _style(c).numberFont;
+
+  /// Text and icon colour on [hero].
+  static Color onHero(BuildContext c) => _style(c).heroColors == null
+      ? Theme.of(c).colorScheme.onPrimary
+      : Colors.white;
+
+  /// Label colour for a button filled with [onHero].
+  static Color heroAction(BuildContext c) =>
+      _style(c).heroColors?.first ?? Theme.of(c).colorScheme.primary;
+
+  /// Glow under hero surfaces.
+  static Color heroShadow(BuildContext c) =>
+      _style(c).heroColors?.first ?? brand;
+
+  /// Colour of the [i]-th series or slice in a chart, from the theme's
+  /// palette. Anything past the palette is neutral rather than a repeat.
+  static Color series(BuildContext c, int i) {
+    final palette = _style(c).chart;
+    return i < palette.length ? palette[i] : Theme.of(c).colorScheme.outline;
+  }
+
+  /// Fixed colours for category icons and other non-chart accents.
   static const chart = [
     Color(0xFF12B886), // emerald
     Color(0xFFFF9F1C), // orange
@@ -268,9 +608,10 @@ class AppColors {
   static LinearGradient hero(BuildContext c) => LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: _dark(c)
-            ? const [Color(0xFF0E7A52), Color(0xFF0A3F44)]
-            : const [Color(0xFF14C27A), Color(0xFF0B7C80)],
+        colors: _style(c).heroColors ??
+            (_dark(c)
+                ? const [Color(0xFF0E7A52), Color(0xFF0A3F44)]
+                : const [Color(0xFF14C27A), Color(0xFF0B7C80)]),
       );
 }
 
@@ -315,12 +656,51 @@ ColorScheme _scheme({
 
 /// Applies the app's shared typography, surfaces, controls and styling on top
 /// of a [ColorScheme].
-ThemeData _decorate(ColorScheme scheme) {
+ThemeData _decorate(
+    ColorScheme scheme, AppThemeDefinition palette, bool colorBlindSafe) {
   final base = ThemeData(colorScheme: scheme, useMaterial3: true);
-  final text = base.textTheme;
+  final heading = palette.headingFont;
+  // Equal-width digits everywhere, so amounts line up in lists and do not
+  // jitter while counting. Text styles inherit this from the theme.
+  TextStyle? tabular(TextStyle? s) =>
+      s?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+  final raw = base.textTheme;
+  final figures = TextTheme(
+    displayLarge: tabular(raw.displayLarge),
+    displayMedium: tabular(raw.displayMedium),
+    displaySmall: tabular(raw.displaySmall),
+    headlineLarge: tabular(raw.headlineLarge),
+    headlineMedium: tabular(raw.headlineMedium),
+    headlineSmall: tabular(raw.headlineSmall),
+    titleLarge: tabular(raw.titleLarge),
+    titleMedium: tabular(raw.titleMedium),
+    titleSmall: tabular(raw.titleSmall),
+    bodyLarge: tabular(raw.bodyLarge),
+    bodyMedium: tabular(raw.bodyMedium),
+    bodySmall: tabular(raw.bodySmall),
+    labelLarge: tabular(raw.labelLarge),
+    labelMedium: tabular(raw.labelMedium),
+    labelSmall: tabular(raw.labelSmall),
+  );
+  final text = figures.copyWith(
+    headlineLarge: figures.headlineLarge?.copyWith(fontFamily: heading),
+    headlineMedium: figures.headlineMedium?.copyWith(fontFamily: heading),
+    headlineSmall: figures.headlineSmall?.copyWith(fontFamily: heading),
+    titleLarge: figures.titleLarge?.copyWith(fontFamily: heading),
+    titleMedium: figures.titleMedium?.copyWith(fontFamily: heading),
+  );
   final dark = scheme.brightness == Brightness.dark;
 
   return base.copyWith(
+    extensions: [
+      AppStyle(
+        semantic:
+            palette.semantic(scheme.brightness, colorBlindSafe: colorBlindSafe),
+        chart: palette.chart(scheme.brightness),
+        heroColors: palette.heroColors,
+        numberFont: palette.numberFont,
+      ),
+    ],
     scaffoldBackgroundColor: scheme.surface,
     textTheme: text.copyWith(
       headlineMedium: text.headlineMedium
@@ -345,12 +725,14 @@ ThemeData _decorate(ColorScheme scheme) {
           letterSpacing: -0.2),
     ),
     cardTheme: CardThemeData(
-      elevation: 0,
+      elevation: dark ? 0 : AppCard.elevation,
+      shadowColor: AppCard.shadow,
+      surfaceTintColor: Colors.transparent,
       margin: EdgeInsets.zero,
       color: scheme.surfaceContainer,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(AppCard.radius),
+        side: dark ? BorderSide(color: scheme.outlineVariant) : BorderSide.none,
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
@@ -434,6 +816,8 @@ ThemeData _decorate(ColorScheme scheme) {
 /// app when the user picks a theme, without a second call site.
 AppThemeId _selectedTheme = AppThemeId.mpesa;
 
+bool _colorBlindSafe = false;
+
 /// The palette [buildTheme] uses when no explicit [theme] is passed.
 AppThemeId get activeThemeId => _selectedTheme;
 
@@ -445,11 +829,12 @@ ThemeData buildTheme(
   Brightness brightness, {
   AppThemeId? theme,
   ColorScheme? dynamicScheme,
+  bool? colorBlindSafe,
 }) {
   final id = theme ?? _selectedTheme;
   final palette = themeById(id);
   final scheme = dynamicScheme ?? palette.scheme(brightness);
-  return _decorate(scheme);
+  return _decorate(scheme, palette, colorBlindSafe ?? _colorBlindSafe);
 }
 
 /// Builds [theme]'s [brightness] [ThemeData] explicitly.
@@ -468,6 +853,7 @@ class ThemeController extends ChangeNotifier {
   static const _modeKey = 'theme_mode';
   static const _themeKey = 'theme_id';
   static const _useDynamicKey = 'theme_dynamic_color';
+  static const _colorBlindKey = 'theme_color_blind';
 
   ThemeMode _mode = ThemeMode.system;
   AppThemeId _theme = AppThemeId.mpesa;
@@ -476,6 +862,7 @@ class ThemeController extends ChangeNotifier {
   ThemeMode get mode => _mode;
   AppThemeId get theme => _theme;
   bool get useDynamicColor => _useDynamicColor;
+  bool get colorBlindSafe => _colorBlindSafe;
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -489,6 +876,7 @@ class ThemeController extends ChangeNotifier {
     }
     _useDynamicColor = prefs.getBool(_useDynamicKey) ?? false;
     _selectedTheme = _theme;
+    _colorBlindSafe = prefs.getBool(_colorBlindKey) ?? false;
     notifyListeners();
   }
 
@@ -513,6 +901,13 @@ class ThemeController extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_useDynamicKey, value);
+  }
+
+  Future<void> setColorBlindSafe(bool value) async {
+    _colorBlindSafe = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_colorBlindKey, value);
   }
 
   /// Light and dark [ThemeData] for the current palette.

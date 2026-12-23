@@ -12,6 +12,7 @@ import '../../core/models/nse_quote.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/database.dart';
+import '../charts/sparkline.dart';
 import '../../core/network_policy.dart';
 
 /// SharedPreferences key holding the JSON feed URL.
@@ -217,6 +218,7 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
   late NseQuoteFetcher _fetcher;
 
   List<NseTicker> _tickers = <NseTicker>[];
+  Map<String, List<({DateTime day, double price})>> _prices = const {};
   DateTime? _lastGoodAt;
   bool _sample = false;
   bool _sandbox = false;
@@ -278,8 +280,10 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
 
   Future<void> _loadCache() async {
     final rows = await widget.db.tickers();
+    final prices = await widget.db.priceHistory();
     if (!mounted) return;
     setState(() {
+      _prices = prices;
       _tickers = rows;
       _lastGoodAt ??= _latestTickerTime(rows);
     });
@@ -309,8 +313,10 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
       }
       await widget.db.replaceTickers(payload.quotes);
       final rows = await widget.db.tickers();
+      final prices = await widget.db.priceHistory();
       if (!mounted) return;
       setState(() {
+        _prices = prices;
         _tickers = rows;
         _lastGoodAt = payload.updatedAt ?? _now();
         _sample = payload.isSample;
@@ -489,7 +495,13 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
               )
             else
               for (final ticker in _tickers) ...[
-                _QuoteRow(ticker: ticker, maxMove: maxMove),
+                _QuoteRow(
+                  ticker: ticker,
+                  maxMove: maxMove,
+                  history: [
+                    for (final p in _prices[ticker.symbol] ?? const []) p.price
+                  ],
+                ),
                 const SizedBox(height: 8),
               ],
             const SizedBox(height: 16),
@@ -727,7 +739,14 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
 }
 
 class _QuoteRow extends StatelessWidget {
-  const _QuoteRow({required this.ticker, required this.maxMove});
+  const _QuoteRow({
+    required this.ticker,
+    required this.maxMove,
+    this.history = const [],
+  });
+
+  /// Recorded daily prices, oldest first.
+  final List<double> history;
 
   final NseTicker ticker;
 
@@ -751,13 +770,6 @@ class _QuoteRow extends StatelessWidget {
             : down
                 ? AppColors.expense(context)
                 : cs.onSurfaceVariant;
-    final arrow = change == null
-        ? Icons.remove_rounded
-        : up
-            ? Icons.arrow_upward_rounded
-            : down
-                ? Icons.arrow_downward_rounded
-                : Icons.remove_rounded;
     final direction = change == null
         ? s.t('nse.unavailable')
         : up
@@ -768,7 +780,7 @@ class _QuoteRow extends StatelessWidget {
     final changeText = change == null
         ? '—'
         : '${up ? '+' : ''}${change.toStringAsFixed(2)} '
-            '(${changePercent == null ? '—' : '${changePercent > 0 ? '+' : ''}${changePercent.toStringAsFixed(2)}%'})';
+            '(${changePercent == null ? '—' : percentChange(changePercent, decimals: 2)})';
     final priceText = ksh2(price);
     final meta = <String>[
       if (ticker.volume != null)
@@ -782,7 +794,7 @@ class _QuoteRow extends StatelessWidget {
     if (change == null) {
       parts.add(s.t('nse.unavailable'));
     } else {
-      parts.add('$direction $changeText');
+      parts.add('$direction ${withoutArrows(changeText)}');
     }
     if (meta.isNotEmpty) parts.addAll(meta);
     final semantics = parts.join('. ');
@@ -849,8 +861,6 @@ class _QuoteRow extends StatelessWidget {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Icon(arrow, size: 14, color: color),
-                          const SizedBox(width: 2),
                           Expanded(
                             child: Text(
                               changeText,
@@ -877,6 +887,7 @@ class _QuoteRow extends StatelessWidget {
                       ],
                       const SizedBox(height: 6),
                       _QuoteTrendRow(
+                        history: history,
                         change: change,
                         price: price,
                         maxMove: maxMove,
@@ -931,8 +942,6 @@ class _QuoteRow extends StatelessWidget {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(arrow, size: 14, color: color),
-                                const SizedBox(width: 2),
                                 Flexible(
                                   child: Text(
                                     changeText,
@@ -964,6 +973,7 @@ class _QuoteRow extends StatelessWidget {
                     ],
                     const SizedBox(height: 6),
                     _QuoteTrendRow(
+                      history: history,
                       change: change,
                       price: price,
                       maxMove: maxMove,
@@ -994,8 +1004,10 @@ class _QuoteTrendRow extends StatelessWidget {
     required this.maxMove,
     required this.color,
     required this.flat,
+    this.history = const [],
   });
 
+  final List<double> history;
   final double? change;
   final double price;
   final double maxMove;
@@ -1011,7 +1023,9 @@ class _QuoteTrendRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (move != null && !flat)
+          if (history.length > 1)
+            Sparkline(values: history, color: color)
+          else if (move != null && !flat)
             SizedBox(
               width: 56,
               height: 22,

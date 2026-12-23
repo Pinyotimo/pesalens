@@ -66,7 +66,7 @@ class _ThemeTile extends StatelessWidget {
       child: Material(
         color: selected ? cs.primaryContainer : cs.surfaceContainerHigh,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(
             color: selected
                 ? cs.primary

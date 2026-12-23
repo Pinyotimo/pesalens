@@ -87,8 +87,9 @@ class _MerchantsBarsState extends State<MerchantsBars> {
                             const SizedBox(width: 8),
                             Text(
                               ksh(widget.merchants[i].value),
-                              style: theme.textTheme.bodySmall
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  fontFamily: AppColors.numberFont(context)),
                             ),
                           ],
                         ),
@@ -96,7 +97,7 @@ class _MerchantsBarsState extends State<MerchantsBars> {
                         BarMeter(
                           value: widget.merchants[i].value,
                           max: max,
-                          color: AppColors.chart[i % AppColors.chart.length],
+                          color: AppColors.series(context, 0),
                         ),
                       ],
                     ),

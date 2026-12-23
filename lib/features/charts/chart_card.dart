@@ -136,7 +136,8 @@ class _ChartCardState extends State<ChartCard> {
                 )
               : Semantics(
                   label: widget.semanticsLabel ?? widget.title,
-                  child: ExcludeSemantics(child: widget.chart),
+                  child: ExcludeSemantics(
+                      child: ChartEntrance(child: widget.chart)),
                 );
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/categories.dart';
 import '../../core/format.dart';
 import '../../core/localization.dart';
 import '../../core/theme.dart';
@@ -65,7 +64,7 @@ class HoldingsChart extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         for (var i = 0; i < holdings.length; i++) ...[
-          _HoldingRow(holdings[i], total),
+          _HoldingRow(holdings[i], total, AppColors.series(context, i)),
           if (i < holdings.length - 1) const Divider(height: 1),
         ],
       ],
@@ -74,7 +73,9 @@ class HoldingsChart extends StatelessWidget {
 }
 
 class _HoldingRow extends StatelessWidget {
-  const _HoldingRow(this.holding, this.total);
+  const _HoldingRow(this.holding, this.total, this.swatch);
+
+  final Color swatch;
 
   final HoldingRow holding;
   final double total;
@@ -84,7 +85,7 @@ class _HoldingRow extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final gain = holding.pl >= 0;
-    final color = gain ? AppColors.income(context) : scheme.error;
+    final color = gain ? AppColors.income(context) : AppColors.expense(context);
     final share = total <= 0 ? 0.0 : holding.value / total * 100;
     final showName = holding.name.isNotEmpty && holding.name != holding.symbol;
 
@@ -139,6 +140,7 @@ class _HoldingRow extends StatelessWidget {
                   textAlign: TextAlign.right,
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
+                    fontFamily: AppColors.numberFont(context),
                   ),
                 ),
               ),
@@ -151,7 +153,7 @@ class _HoldingRow extends StatelessWidget {
                 child: BarMeter(
                   value: holding.value,
                   max: total,
-                  color: categoryColor(holding.symbol),
+                  color: swatch,
                   height: 6,
                 ),
               ),
@@ -167,23 +169,16 @@ class _HoldingRow extends StatelessWidget {
           const SizedBox(height: 4),
           Row(
             children: [
-              Icon(
-                gain
-                    ? Icons.arrow_upward_rounded
-                    : Icons.arrow_downward_rounded,
-                size: 14,
-                color: color,
-              ),
-              const SizedBox(width: 2),
               Expanded(
                 child: Text(
                   '${holding.pl >= 0 ? '+' : '−'}${ksh(holding.pl.abs())}'
-                  ' (${_signed(holding.gainPercent)})',
+                  ' (${percentChange(holding.gainPercent)})',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: color,
                     fontWeight: FontWeight.w700,
+                    fontFamily: AppColors.numberFont(context),
                   ),
                 ),
               ),
@@ -192,15 +187,6 @@ class _HoldingRow extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  static String _signed(double value) {
-    final pct = value.toStringAsFixed(1);
-    return value > 0
-        ? '+$pct%'
-        : value < 0
-            ? '-$pct%'
-            : '$pct%';
   }
 }
 
@@ -231,7 +217,7 @@ class HoldingsChartCard extends StatelessWidget {
           ksh(h.value),
           ksh(h.cost),
           '${h.pl >= 0 ? '+' : '−'}${ksh(h.pl.abs())}',
-          _signed(h.gainPercent),
+          percentChange(h.gainPercent),
         ],
     ];
     final summary = holdings.isEmpty
@@ -272,13 +258,4 @@ class HoldingsChartCard extends StatelessWidget {
 
   static String _signedPl(double value) =>
       '${value >= 0 ? '+' : '−'}${ksh(value.abs())}';
-
-  static String _signed(double value) {
-    final pct = value.toStringAsFixed(1);
-    return value > 0
-        ? '+$pct%'
-        : value < 0
-            ? '-$pct%'
-            : '$pct%';
-  }
 }

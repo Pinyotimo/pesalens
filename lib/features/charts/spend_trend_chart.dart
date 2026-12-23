@@ -219,8 +219,7 @@ class SpendTrendChart extends StatelessWidget {
                   ),
               ],
             ),
-            duration:
-                AppMotion.duration(context, const Duration(milliseconds: 500)),
+            duration: AppMotion.duration(context, AppMotion.slow),
             curve: Curves.easeOutCubic,
           ),
         ),

@@ -268,7 +268,9 @@ class _AnimatedCounterState extends State<AnimatedCounter>
         return Semantics(
           label: _text(widget.value.toDouble()),
           child: ExcludeSemantics(
-            child: Text(_text(shown), style: widget.style),
+            child: Text(_text(shown),
+                style: (widget.style ?? const TextStyle())
+                    .copyWith(fontFamily: AppColors.numberFont(context))),
           ),
         );
       },
@@ -322,6 +324,9 @@ class SoftCard extends StatelessWidget {
     final cs = theme.colorScheme;
     return Material(
       color: color ?? cs.surfaceContainer,
+      elevation: theme.brightness == Brightness.dark ? 0 : AppCard.elevation,
+      shadowColor: AppCard.shadow,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: AppRadius.card,
         side: AppCard.border(theme),
@@ -345,29 +350,40 @@ class HeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     return Container(
       decoration: BoxDecoration(
         gradient: AppColors.hero(context),
-        borderRadius: BorderRadius.circular(AppRadius.xxl),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.brand.withValues(alpha: 0.28),
-            blurRadius: 28,
-            offset: const Offset(0, 14),
-          ),
-        ],
+        borderRadius: AppRadius.card,
+        boxShadow: dark
+            ? null
+            : [
+                BoxShadow(
+                  color: AppColors.heroShadow(context).withValues(alpha: 0.22),
+                  blurRadius: 16,
+                  offset: const Offset(0, 8),
+                ),
+              ],
       ),
+      // Drawn over the gradient, so the outline is not hidden beneath it.
+      foregroundDecoration: dark
+          ? BoxDecoration(
+              borderRadius: AppRadius.card,
+              border: Border.fromBorderSide(AppCard.border(theme)),
+            )
+          : null,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.xxl),
+        borderRadius: AppRadius.card,
         child: CustomPaint(
-          painter: HeroPainter(overlayColor: cs.onPrimary),
+          painter: HeroPainter(overlayColor: AppColors.onHero(context)),
           child: Padding(
             padding: padding,
             child: DefaultTextStyle.merge(
-              style: TextStyle(color: cs.onPrimary),
+              style: TextStyle(color: AppColors.onHero(context)),
               child: IconTheme.merge(
-                  data: IconThemeData(color: cs.onPrimary), child: child),
+                  data: IconThemeData(color: AppColors.onHero(context)),
+                  child: child),
             ),
           ),
         ),
@@ -481,13 +497,13 @@ class EmptyState extends StatelessWidget {
             gradient: AppColors.hero(context),
             boxShadow: [
               BoxShadow(
-                color: AppColors.brand.withValues(alpha: 0.35),
+                color: AppColors.heroShadow(context).withValues(alpha: 0.35),
                 blurRadius: 16,
                 offset: const Offset(0, 6),
               ),
             ],
           ),
-          child: Icon(icon, color: cs.onPrimary, size: 30),
+          child: Icon(icon, color: AppColors.onHero(context), size: 30),
         ),
       ],
     );
@@ -1207,7 +1223,7 @@ class HeroStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onPrimary = Theme.of(context).colorScheme.onPrimary;
+    final onPrimary = AppColors.onHero(context);
     return Row(children: [
       Container(
         padding: const EdgeInsets.all(6),
@@ -1233,6 +1249,7 @@ class HeroStat extends StatelessWidget {
             child: Text(
               ksh(value),
               style: TextStyle(
+                fontFamily: AppColors.numberFont(context),
                 fontWeight: FontWeight.w700,
                 fontSize: 14,
                 color: onPrimary,
@@ -1242,5 +1259,29 @@ class HeroStat extends StatelessWidget {
         ]),
       ),
     ]);
+  }
+}
+
+/// Fades a chart in while it rises slightly, once, when first shown. Reduced
+/// motion shows it immediately.
+class ChartEntrance extends StatelessWidget {
+  const ChartEntrance({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (AppMotion.reduced(context)) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: AppMotion.slow,
+      curve: AppMotion.easeOut,
+      builder: (_, t, child) => Opacity(
+        opacity: t,
+        child:
+            Transform.translate(offset: Offset(0, 12 * (1 - t)), child: child),
+      ),
+      child: child,
+    );
   }
 }
