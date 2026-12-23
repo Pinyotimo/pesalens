@@ -13,6 +13,10 @@ class LanguageController extends ChangeNotifier {
   static const english = 'en';
   static const swahili = 'sw';
 
+  /// Off until a fluent speaker has reviewed the Swahili strings: it hides the
+  /// language pickers and ignores a previously saved choice.
+  static bool offerSwahili = false;
+
   String _language = english;
 
   String get language => _language;
@@ -21,7 +25,9 @@ class LanguageController extends ChangeNotifier {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_key);
-    if (saved == swahili || saved == english) _language = saved!;
+    if (saved == english || (saved == swahili && offerSwahili)) {
+      _language = saved!;
+    }
     notifyListeners();
   }
 

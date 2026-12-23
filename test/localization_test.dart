@@ -10,6 +10,10 @@ import 'package:mpesa_planner/features/settings/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  // Swahili is hidden in the app for now; these keep it working.
+  setUp(() => LanguageController.offerSwahili = true);
+  tearDown(() => LanguageController.offerSwahili = false);
+
   testWidgets(
       'AppStrings falls back to English without a scope and Swahili with one',
       (tester) async {

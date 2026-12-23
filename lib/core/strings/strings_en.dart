@@ -745,6 +745,8 @@ const englishStrings = <String, String>{
       'Quotes refresh every 60 seconds while the market is open, then '
           'every 5 minutes when closed. This screen only reads the feed.',
   'nse.noQuotesOfflineTitle': 'No cached quotes',
+  'nse.notSetUp':
+      'Live prices are not set up. Add your own quotes URL below to use them.',
   'nse.noQuotesTitle': 'Waiting for quotes',
   'nse.noQuotesOfflineBody':
       'The feed could not be reached and nothing is cached yet. '

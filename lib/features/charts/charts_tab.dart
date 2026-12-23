@@ -10,9 +10,12 @@ import 'chart_data.dart';
 import 'chart_range.dart';
 import 'chart_range_selector.dart';
 import 'heatmap_calendar.dart';
+import 'holdings_chart.dart';
 import 'income_expense_bars.dart';
+import 'merchants_chart.dart';
 import 'net_worth_chart.dart';
 import 'price_history_chart.dart';
+import 'spend_trend_chart.dart';
 import 'waterfall_chart.dart';
 
 /// Narrows an "All" window to start at the month of the first transaction.
@@ -143,8 +146,25 @@ class _ChartsTabState extends State<ChartsTab>
               fees: data.fees,
             ),
             gap,
+            SpendTrendChartCard(
+              buckets: data.buckets,
+              hasBudget: data.monthlyBudget > 0,
+            ),
+            gap,
+            MerchantsChartCard(
+              merchants: data.merchants,
+              total: data.expenses,
+            ),
+            gap,
             PriceHistoryCard(history: d.prices, window: d.window, held: d.held),
             gap,
+            if (d.held.isNotEmpty) ...[
+              HoldingsChartCard(
+                holdings: d.wealth.holdings,
+                unpricedCount: d.wealth.unpricedHoldings,
+              ),
+              gap,
+            ],
             BudgetProgressCard(
               budgets: d.budgets,
               spent: {for (final c in spentThisMonth) c.name: c.value},

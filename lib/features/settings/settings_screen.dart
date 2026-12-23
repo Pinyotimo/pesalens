@@ -180,37 +180,41 @@ class SettingsScreen extends StatelessWidget {
                         title: Text(s.t('settings.dynamicColour')),
                         subtitle: Text(s.t('settings.dynamicHint')),
                       ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Text(s.t('settings.language'),
-                              style: TextStyle(
-                                  fontSize: 15, fontWeight: FontWeight.w700)),
-                        ],
-                      ),
-                      Text(s.t('settings.languageHint'),
-                          style: TextStyle(
-                              fontSize: 12.5, color: cs.onSurfaceVariant)),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          ChoiceChip(
-                            label: Text(s.t('welcome.english')),
-                            selected: LocalizationScope.of(context).language ==
-                                LanguageController.english,
-                            onSelected: (_) => LocalizationScope.of(context)
-                                .setLanguage(LanguageController.english),
-                          ),
-                          ChoiceChip(
-                            label: Text(s.t('welcome.swahili')),
-                            selected: LocalizationScope.of(context).language ==
-                                LanguageController.swahili,
-                            onSelected: (_) => LocalizationScope.of(context)
-                                .setLanguage(LanguageController.swahili),
-                          ),
-                        ],
-                      ),
+                      if (LanguageController.offerSwahili) ...[
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Text(s.t('settings.language'),
+                                style: TextStyle(
+                                    fontSize: 15, fontWeight: FontWeight.w700)),
+                          ],
+                        ),
+                        Text(s.t('settings.languageHint'),
+                            style: TextStyle(
+                                fontSize: 12.5, color: cs.onSurfaceVariant)),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            ChoiceChip(
+                              label: Text(s.t('welcome.english')),
+                              selected:
+                                  LocalizationScope.of(context).language ==
+                                      LanguageController.english,
+                              onSelected: (_) => LocalizationScope.of(context)
+                                  .setLanguage(LanguageController.english),
+                            ),
+                            ChoiceChip(
+                              label: Text(s.t('welcome.swahili')),
+                              selected:
+                                  LocalizationScope.of(context).language ==
+                                      LanguageController.swahili,
+                              onSelected: (_) => LocalizationScope.of(context)
+                                  .setLanguage(LanguageController.swahili),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),

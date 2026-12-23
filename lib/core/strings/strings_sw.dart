@@ -739,6 +739,8 @@ const swahiliStrings = <String, String>{
       'linapokuwa, kisha kila dakika 5 wakati linapumuka. '
       'Skrini hii inasoma tu feed.',
   'nse.noQuotesOfflineTitle': 'Hakuna quotes zilizohifadhiwa',
+  'nse.notSetUp':
+      'Bei za moja kwa moja hazijawekwa. Ongeza anwani yako ya bei hapa chini ili uzitumie.',
   'nse.noQuotesTitle': 'Inakupata quotes',
   'nse.noQuotesOfflineBody':
       'Feed haiwezi kufikia na hakuna quotes zilizohifadhiwa. '

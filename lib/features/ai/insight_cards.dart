@@ -253,12 +253,14 @@ class _SeverityChip extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: color),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w700,
-                ),
+          Flexible(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
           ),
         ],
       ),
@@ -367,19 +369,27 @@ class _InsightMeta extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    return Row(
+    return Wrap(
+      spacing: 12,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        if (amount != null) ...[
-          Icon(Icons.payments_outlined, size: 16, color: tone),
-          const SizedBox(width: 4),
-          Text(
-            ksh(amount!),
-            style: text.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                fontFamily: AppColors.numberFont(context)),
+        if (amount != null)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.payments_outlined, size: 16, color: tone),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  ksh(amount!),
+                  style: text.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontFamily: AppColors.numberFont(context)),
+                ),
+              ),
+            ],
           ),
-        ],
-        if (amount != null && date != null) const SizedBox(width: 12),
         if (date != null)
           Text(
             DateFormat('d MMM yyyy').format(date!),

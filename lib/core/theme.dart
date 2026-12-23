@@ -572,13 +572,17 @@ class AppColors {
   static String? numberFont(BuildContext c) => _style(c).numberFont;
 
   /// Text and icon colour on [hero].
-  static Color onHero(BuildContext c) => _style(c).heroColors == null
-      ? Theme.of(c).colorScheme.onPrimary
-      : Colors.white;
+  static Color onHero(BuildContext c) =>
+      // Without its own gradient a theme uses the green one below, which is
+      // dark in dark mode, where onPrimary is dark too.
+      _style(c).heroColors == null && !_dark(c)
+          ? Theme.of(c).colorScheme.onPrimary
+          : Colors.white;
 
   /// Label colour for a button filled with [onHero].
   static Color heroAction(BuildContext c) =>
-      _style(c).heroColors?.first ?? Theme.of(c).colorScheme.primary;
+      _style(c).heroColors?.first ??
+      (_dark(c) ? const Color(0xFF0A3F44) : Theme.of(c).colorScheme.primary);
 
   /// Glow under hero surfaces.
   static Color heroShadow(BuildContext c) =>

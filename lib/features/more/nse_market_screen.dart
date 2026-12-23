@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,7 +24,9 @@ const kNseApiKeyKey = 'nse_api_key';
 
 /// Local proxy (proxy/server.js listens on port 3000). Replace with a static
 /// JSON URL (e.g. the repo's `data` branch or Pages) for a hosted feed.
-const kDefaultNseFeedUrl = 'http://10.0.2.2:3000/api/nse';
+/// The emulator's address for a proxy on the developer's PC. A release build
+/// has no default: on anyone else's phone it could only fail.
+const kDefaultNseFeedUrl = kReleaseMode ? '' : 'http://10.0.2.2:3000/api/nse';
 
 /// Poll cadence while the exchange is open; quotes do not move when it is closed.
 const kNsePollInterval = Duration(seconds: 60);
@@ -202,12 +205,16 @@ class NseMarketScreen extends StatefulWidget {
   /// states are deterministic.
   final DateTime Function()? clock;
 
+  /// Feed used until the user saves one; empty means not set up.
+  final String defaultUrl;
+
   const NseMarketScreen({
     super.key,
     required this.db,
     this.fetcher,
     this.pollInterval,
     this.clock,
+    this.defaultUrl = kDefaultNseFeedUrl,
   });
 
   @override
@@ -229,7 +236,7 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
 
   late final TextEditingController _urlController;
   late final TextEditingController _keyController;
-  String _url = kDefaultNseFeedUrl;
+  late String _url = widget.defaultUrl;
   String _apiKey = '';
   Timer? _poll;
   final FocusNode _urlFocus = FocusNode();
@@ -266,12 +273,12 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
   Future<void> _loadSettings() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      _url = prefs.getString(kNseFeedUrlKey) ?? kDefaultNseFeedUrl;
+      _url = prefs.getString(kNseFeedUrlKey) ?? widget.defaultUrl;
       _apiKey = prefs.getString(kNseApiKeyKey) ?? '';
     } catch (_) {
       // Preferences unavailable (e.g. a bare test host): use the default feed
       // and ignore saves rather than crashing the screen.
-      _url = kDefaultNseFeedUrl;
+      _url = widget.defaultUrl;
       _apiKey = '';
     }
     _urlController.text = _url;
@@ -302,6 +309,10 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
   /// wiping good data: a failed refresh keeps the previous quotes on screen.
   Future<void> _refresh() async {
     if (_fetching) return;
+    if (_url.isEmpty) {
+      setState(() => _attempted = true);
+      return;
+    }
     setState(() => _fetching = true);
     _attempted = true;
     try {
@@ -334,7 +345,9 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
 
   Future<void> _saveSettings({bool refresh = true}) async {
     final url = _urlController.text.trim();
-    final uri = Uri.tryParse(url);
+    // Clearing the field goes back to "not set up" where there is no default.
+    final clearing = url.isEmpty && widget.defaultUrl.isEmpty;
+    final uri = Uri.tryParse(clearing ? 'https://unset' : url);
     if (uri == null ||
         !uri.hasScheme ||
         (uri.scheme != 'http' && uri.scheme != 'https')) {
@@ -347,7 +360,7 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
       setState(() => _urlError = problem);
       return;
     }
-    _url = uri.toString();
+    _url = clearing ? '' : uri.toString();
     _apiKey = _keyController.text.trim();
     _urlController.text = _url;
     _urlError = null;
@@ -371,7 +384,7 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
   }
 
   void _resetFeed() {
-    _urlController.text = kDefaultNseFeedUrl;
+    _urlController.text = widget.defaultUrl;
     _keyController.text = '';
     _urlError = null;
     unawaited(_saveSettings());
@@ -481,13 +494,17 @@ class _NseMarketScreenState extends State<NseMarketScreen> {
                 title: state == NseFeedState.offline
                     ? s.t('nse.noQuotesOfflineTitle')
                     : s.t('nse.noQuotesTitle'),
-                message: state == NseFeedState.offline
-                    ? s.t('nse.noQuotesOfflineBody')
-                    : s.t('nse.noQuotesBody'),
-                actionLabel: _tickers.isEmpty && state == NseFeedState.offline
+                message: _url.isEmpty
+                    ? s.t('nse.notSetUp')
+                    : state == NseFeedState.offline
+                        ? s.t('nse.noQuotesOfflineBody')
+                        : s.t('nse.noQuotesBody'),
+                actionLabel: _url.isEmpty ||
+                        (_tickers.isEmpty && state == NseFeedState.offline)
                     ? s.t('nse.checkFeed')
                     : (state == NseFeedState.empty ? s.t('nse.refresh') : null),
-                onAction: _tickers.isEmpty && state == NseFeedState.offline
+                onAction: _url.isEmpty ||
+                        (_tickers.isEmpty && state == NseFeedState.offline)
                     ? _focusFeed
                     : (state == NseFeedState.empty
                         ? () => unawaited(_refresh())

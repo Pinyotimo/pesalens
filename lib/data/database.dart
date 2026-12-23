@@ -651,7 +651,10 @@ extension CategoryDb on AppDb {
   /// Most recent M-Pesa balance reported in an SMS, with its time.
   Future<({double balance, DateTime at})?> latestBalance() async {
     final r = await (select(transactions)
-          ..where((t) => t.balance.isNotNull())
+          // A bank's SMS reports the bank account's balance, not M-Pesa's.
+          ..where((t) =>
+              t.balance.isNotNull() &
+              (t.source.isNull() | t.source.isIn(const ['mpesa', 'csv'])))
           ..orderBy([(t) => OrderingTerm.desc(t.timestamp)])
           ..limit(1))
         .getSingleOrNull();

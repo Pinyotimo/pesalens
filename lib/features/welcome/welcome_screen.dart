@@ -867,36 +867,38 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               ),
               const SizedBox(height: 20),
               const Divider(height: 20),
-              Row(
-                children: [
-                  Text(
-                    s.t('welcome.language'),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const Spacer(),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      ChoiceChip(
-                        label: Text(s.t('welcome.english')),
-                        selected: language == LanguageController.english,
-                        onSelected: (_) => LocalizationScope.of(context)
-                            .setLanguage(LanguageController.english),
-                      ),
-                      ChoiceChip(
-                        label: Text(s.t('welcome.swahili')),
-                        selected: language == LanguageController.swahili,
-                        onSelected: (_) => LocalizationScope.of(context)
-                            .setLanguage(LanguageController.swahili),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              Text(
-                s.t('welcome.languageHint'),
-                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-              ),
+              if (LanguageController.offerSwahili) ...[
+                Row(
+                  children: [
+                    Text(
+                      s.t('welcome.language'),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const Spacer(),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: Text(s.t('welcome.english')),
+                          selected: language == LanguageController.english,
+                          onSelected: (_) => LocalizationScope.of(context)
+                              .setLanguage(LanguageController.english),
+                        ),
+                        ChoiceChip(
+                          label: Text(s.t('welcome.swahili')),
+                          selected: language == LanguageController.swahili,
+                          onSelected: (_) => LocalizationScope.of(context)
+                              .setLanguage(LanguageController.swahili),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                Text(
+                  s.t('welcome.languageHint'),
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+              ],
               const SizedBox(height: 20),
               Text(
                 s.t('welcome.finish.yourName'),
