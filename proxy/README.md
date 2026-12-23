@@ -1,6 +1,6 @@
 # pesalens proxy
 
-Local Express proxy for the app: LLM categorization and cached NSE quotes.
+Local Express proxy for the app: LLM categorization and spending summaries, plus cached NSE quotes.
 
 ## Run
 
@@ -26,8 +26,8 @@ AI_PROVIDER=github AI_PROXY_SECRET=pick-a-long-random-secret GITHUB_TOKEN=your-t
 | Variable | Purpose |
 |---|---|
 | `AI_PROVIDER` | `anthropic`, `github`, `groq` or `openai` (default `anthropic`) |
-| `AI_PROXY_SECRET` | Shared secret the app sends as `x-ai-key`; `/categorize` requires it (503 when unset, 401 on missing/wrong secret) |
-| `AI_MODEL` | Model override |
+| `AI_PROXY_SECRET` | Shared secret the app sends as `x-ai-key`; `/categorize` and `/insights` require it (503 when unset, 401 on missing/wrong secret) |
+| `AI_MODEL` | Model override (Groq default: `openai/gpt-oss-120b`) |
 | `AI_BASE_URL` / `GROQ_BASE_URL` | OpenAI-compatible base URL (e.g. Groq) |
 | `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GROQ_API_KEY`, `OPENAI_API_KEY` | Provider credentials (env only) |
 | `AI_RATE_LIMIT_MAX` | AI requests/minute per IP (default 20); `429` with `Retry-After` |
@@ -37,11 +37,12 @@ AI_PROVIDER=github AI_PROXY_SECRET=pick-a-long-random-secret GITHUB_TOKEN=your-t
 | `MYSTOCKS_BASE_URL` | Optional MyStocks base URL override (default: sandbox base for `sk_sandbox_`, production otherwise) |
 | `MYSTOCKS_SYMBOLS` | Comma-separated MyStocks symbols (default `SCOM.KE,EQTY.KE,KCB.KE,COOP.KE,EABL.KE,CARB.KE`) |
 
-The app sends **payee names only** — never amounts, phone numbers or full messages. The proxy batches to an ~8K-token budget, sanitizes model output, retries 429 with backoff (honouring `Retry-After`) and returns clear JSON errors.
+For categorization the app sends **payee names only** — never amounts, phone numbers or full messages. The proxy batches to an ~8K-token budget, sanitizes model output, retries 429 with backoff (honouring `Retry-After`) and returns clear JSON errors.
 
 ## Endpoints
 
 - `POST /categorize` and `POST /api/categorize` — payee → category batch. Requires `x-ai-key`; rate limited. Same request/response contract as before.
+- `POST /insights` and `POST /api/insights` — written summary for a month or period. Requires `x-ai-key`; rate limited. Takes `{ totals, transactions, insights, ... }` and returns `{ summary, wording: { insightId: text } }`. Unlike categorization, this sends **dates, amounts, fees and payee names** to the AI provider. Only listed fields are forwarded, at most 80 transactions.
 - `GET /api/nse` — cached quote book (`{ quotes, updatedAt, source }`), or `503` if nothing is cached or `PROXY_API_KEY` is unset. `source` is `sample`, `live`, `mystocks` or `mystocks-sandbox`.
 - `POST /api/nse/refresh` — pulls from MyStocks when `MYSTOCKS_API_KEY` is set, otherwise `NSE_SOURCE_URL`, otherwise placeholders; rewrites the cache.
 

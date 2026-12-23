@@ -148,7 +148,7 @@ test('groq path uses the Groq chat completions endpoint and default model', asyn
 
   assert.equal(calls[0].url, 'https://api.groq.com/openai/v1/chat/completions');
   assert.equal(calls[0].headers.authorization, 'Bearer groq-key');
-  assert.equal(calls[0].body.model, 'llama-3.3-70b-versatile');
+  assert.equal(calls[0].body.model, 'openai/gpt-oss-120b');
   assert.equal(calls[0].body.temperature, 0);
 });
 
@@ -443,4 +443,69 @@ test('reports a clear error when the provider credentials are missing', async ()
 test('parses fenced JSON objects from model output', () => {
   assert.deepEqual(parseCategoriesObject('```json\n{"A":"Other"}\n```'), { A: 'Other' });
   assert.deepEqual(parseCategoriesObject('```\n{"A":"Other"}\n```'), { A: 'Other' });
+});
+function postInsights(base, payload, headers = {}) {
+  return fetch(`${base}/insights`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-ai-key': SECRET, ...headers },
+    body: JSON.stringify(payload),
+  });
+}
+
+const insightPayload = {
+  month: '2026-12',
+  currency: 'KES',
+  totals: { income: 5000, expenses: 400, fees: 10, transactions: 2 },
+  transactions: [{ date: '2026-12-02', amount: 400, counterparty: 'KPLC', code: 'SECRETCODE' }],
+  insights: [{ id: 'summary:2026-12', kind: 'summary', title: 'December' }],
+};
+
+test('insights returns a summary and known wording only, forwarding listed fields', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return chatResponse({
+      summary: 'You spent KSh 400.',
+      wording: { 'summary:2026-12': 'Rewritten', 'made-up': 'nope' },
+    });
+  };
+
+  await withRouter({ provider: 'groq', fetchImpl }, async (base) => {
+    const res = await postInsights(base, insightPayload);
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), {
+      summary: 'You spent KSh 400.',
+      wording: { 'summary:2026-12': 'Rewritten' },
+    });
+  });
+
+  assert.equal(calls[0].url, 'https://api.groq.com/openai/v1/chat/completions');
+  assert.deepEqual(calls[0].body.response_format, { type: 'json_object' });
+  const sent = calls[0].body.messages[1].content;
+  assert.match(sent, /KPLC/);
+  assert.doesNotMatch(sent, /SECRETCODE/);
+});
+
+test('insights works on the anthropic path and tolerates code fences', async () => {
+  const fetchImpl = async () =>
+    jsonResponse({ content: [{ type: 'text', text: '```json\n{"summary":"ok"}\n```' }] });
+  await withRouter({ fetchImpl }, async (base) => {
+    const res = await postInsights(base, insightPayload);
+    assert.deepEqual(await res.json(), { summary: 'ok', wording: {} });
+  });
+});
+
+test('insights rejects bad auth and bad bodies without calling the provider', async () => {
+  const fetchImpl = async () => assert.fail('provider must not be called');
+  await withRouter({ fetchImpl }, async (base) => {
+    assert.equal((await postInsights(base, insightPayload, { 'x-ai-key': 'wrong' })).status, 401);
+    assert.equal((await postInsights(base, { totals: {} })).status, 400);
+  });
+});
+
+test('insights reports an unusable provider reply as 502', async () => {
+  const fetchImpl = async () => chatResponse({ nothing: true });
+  await withRouter({ provider: 'groq', fetchImpl }, async (base) => {
+    assert.equal((await postInsights(base, insightPayload)).status, 502);
+  });
 });

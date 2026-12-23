@@ -50,7 +50,7 @@ app.use(
 );
 
 if (!process.env.AI_PROXY_SECRET) {
-  console.warn("AI_PROXY_SECRET is not set: POST /categorize will return 503");
+  console.warn("AI_PROXY_SECRET is not set: POST /categorize and /insights will return 503");
 }
 console.log(`AI proxy ready on :3000 (provider: ${process.env.AI_PROVIDER ?? "anthropic"})`);
 
